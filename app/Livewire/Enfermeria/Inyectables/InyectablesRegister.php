@@ -36,11 +36,11 @@ class InyectablesRegister extends Component
     public string $ciPaciente = '';
 
     public ?int $idEspecialista = null;
-    public string $fechaEmisionManual = '';
+    public ?string $fechaEmisionManual = null;
 
     // Selector de medicamento en modo manual
     public ?int $idMedicamentoManual = null;
-    public int $cantidadManual = 1;
+    public ?int $cantidadManual = null;
     public ?int $idViaParenteralManual = null;
 
     // --- BUSCADOR MODAL DE PACIENTES (NestJS) ---
@@ -75,9 +75,9 @@ class InyectablesRegister extends Component
     public string $obs_nebulizacion = '';
     public bool $otros = false;
     public string $obs_otros = '';
-    public array $viasParenterales = [];
+    //public array $viasParenterales = [];
     public array $especialistas = [];
-    public array $medicamentosCatalogo = [];
+    //public array $medicamentosCatalogo = [];
     // Control del modal
     public bool $modalBuscarPaciente = false;
 
@@ -95,29 +95,296 @@ class InyectablesRegister extends Component
     public string $nombreMedicamentoSeleccionado = '';
     public array $medicamentosFiltrados = [];
     public bool $mostrarDropdownMedicamentos = false;
-    
+    public string $numeroRecetaManual = ''; 
 
-    public function mount()
+    // --- MODO EDICIÓN ---
+    public ?int $idRegistroEditar = null;
+    public ?int $idRecetaManualEditar = null;
+    public bool $modoEdicion = false;
+
+    public function mount($id = null)
     {
-        $this->fechaEmisionManual = date('Y-m-d');
-        $this->cargarMedicamentosInyectables();
+        $this->fechaEmisionManual = null;
+        if (!empty($id)) {
+            $this->cargarParaEdicion((int) $id);
+        }
+    }
 
-        // 1. Cargar las vías parenterales una sola vez
-        $this->viasParenterales = ViaParenteral::where('estado', true)
-            ->orderBy('nombre')
-            ->get()
-            ->toArray();
+    public function updatedNumeroRecetaManual(): void
+    {
+        $soloNumeros = preg_replace('/[^0-9]/', '', (string) $this->numeroRecetaManual);
+        $this->numeroRecetaManual = substr(ltrim($soloNumeros, '0'), 0, 10);
 
-        // 2. Cargar especialistas desde NestJS una sola vez
-        $nestService = app(EnfermeriaNestService::class);
-        $this->especialistas = $nestService->listarEspecialistasHabilitados() ?? [];
+        if ($this->tipoReceta === 'MANUAL' && !empty($this->inyeccionesIngresados)) {
+            $nuevoNro = $this->numeroRecetaManual !== '' ? $this->numeroRecetaManual : 'S/N';
+            foreach ($this->inyeccionesIngresados as $idx => $item) {
+                $this->inyeccionesIngresados[$idx]['nro_receta'] = $nuevoNro;
+            }
+        }
+    }
 
-        // 3. Cargar el catálogo de medicamentos una sola vez
-        $this->medicamentosCatalogo = Medicamento::where('estado', true)
-            ->orderBy('nombre')
-            ->limit(100)
-            ->get()
-            ->toArray();
+    protected function cargarParaEdicion(int $idRegistro): void
+    {
+        $registro = RegistroInyeccion::with([
+            'receta',
+            'recetaManual',
+            'medicamentos.medicamento',
+            'procedimiento',
+            'viaParenteral',
+        ])->find($idRegistro);
+
+        if (!$registro) {
+            return;
+        }
+
+        $this->modoEdicion      = true;
+        $this->idRegistroEditar = $registro->id;
+        $this->idPersona        = (int) $registro->id_persona;
+        $this->idEspecialista   = $registro->id_especialista ? (int) $registro->id_especialista : null;
+
+        // 1. Resolver datos del paciente desde NestJS (Fase 1)
+        $this->nombreCompletoPaciente = "ASEGURADO SSU #{$registro->id_persona}";
+        $this->matriculaPaciente      = 'S/M';
+        $this->ciPaciente             = 'S/C';
+
+        try {
+            $nestService = app(EnfermeriaNestService::class);
+            $dataP = $nestService->obtenerPacientePorId((int) $registro->id_persona);
+            if (!empty($dataP) && is_array($dataP)) {
+                $this->nombreCompletoPaciente = trim($dataP['nombreCompleto'] ?? $dataP['nombre_completo'] ?? $this->nombreCompletoPaciente);
+                $this->ciPaciente             = !empty($dataP['ci']) ? trim((string) $dataP['ci']) : 'S/C';
+                $this->matriculaPaciente      = !empty($dataP['matricula']) ? trim((string) $dataP['matricula']) : 'S/M';
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Error NestJS al cargar paciente en edición {$registro->id_persona}: " . $e->getMessage());
+        }
+
+        // 2. Cargar catálogo de vías parenterales para mapear por nombre desde la observación
+        $viasMap = ViaParenteral::all()->keyBy(fn ($v) => mb_strtolower(trim($v->nombre)));
+        $viaDefault = $registro->viaParenteral ?: ViaParenteral::find($registro->id_via_parenteral);
+
+        // 3. Cargar según sea Receta de Sistema o Receta Manual
+        if (!empty($registro->id_receta)) {
+            $this->tipoReceta = 'SISTEMA';
+            $receta = $registro->receta ?: Receta::find($registro->id_receta);
+            $nroRecetaLimpio = $receta
+                ? ltrim(trim((string) $receta->nro_receta), '0')
+                : (string) $registro->id_receta;
+
+            $this->nroRecetaBusqueda       = $nroRecetaLimpio;
+            $this->recetaSistemaEncontrada = $receta ? $receta->toArray() : ['id' => $registro->id_receta];
+
+            $detallesReceta = RecetaMedicamento::where('id_receta', $registro->id_receta)->get();
+            $idsDetallesUsados = [];
+
+            foreach ($registro->medicamentos as $regMed) {
+                $medObj = $regMed->medicamento ?: Medicamento::find($regMed->id_medicamento);
+                [$nombreViaParsed, $nroRecParsed] = $this->extraerViaYRecetaDeObservacion(
+                    (string) $regMed->observacion,
+                    $viaDefault ? $viaDefault->nombre : 'Intramuscular',
+                    $nroRecetaLimpio
+                );
+                $viaEncontrada = $viasMap->get(mb_strtolower(trim($nombreViaParsed)));
+                $idVia = $viaEncontrada ? (int) $viaEncontrada->id : (int) ($registro->id_via_parenteral ?: 1);
+
+                // Buscar el detalle correspondiente en la receta del sistema
+                $detMatch = $detallesReceta->first(function ($d) use ($regMed, $idsDetallesUsados) {
+                    return (int) $d->id_medicamento === (int) $regMed->id_medicamento
+                        && !in_array($d->id, $idsDetallesUsados);
+                });
+
+                if ($detMatch) {
+                    $idsDetallesUsados[] = $detMatch->id;
+                }
+
+                $itemOriginal = $detMatch ? [
+                    'id_detalle'        => $detMatch->id,
+                    'id_medicamento'    => (int) $regMed->id_medicamento,
+                    'codigo'            => $medObj->codigo_medicamento ?? '',
+                    'nombre'            => $medObj->nombre ?? 'Medicamento Inyectable',
+                    'concentracion'     => $medObj->concentracion ?? '',
+                    'cantidad'          => $detMatch->cantidad ?? 1,
+                    'via_sugerida'      => $detMatch->forma_adm ?? '',
+                    'id_via_parenteral' => '',
+                ] : [
+                    'id_detalle'        => null,
+                    'id_medicamento'    => (int) $regMed->id_medicamento,
+                    'codigo'            => $medObj->codigo_medicamento ?? '',
+                    'nombre'            => $medObj->nombre ?? 'Medicamento Inyectable',
+                    'concentracion'     => $medObj->concentracion ?? '',
+                    'cantidad'          => 1,
+                    'via_sugerida'      => '',
+                    'id_via_parenteral' => '',
+                ];
+
+                $this->inyeccionesIngresados[] = [
+                    'nro_receta'            => $nroRecParsed ?: $nroRecetaLimpio,
+                    'id_receta'             => (int) $registro->id_receta,
+                    'id_receta_manual'      => null,
+                    'id_medicamento'        => (int) $regMed->id_medicamento,
+                    'medicamento_nombre'    => $medObj ? $medObj->nombre : 'Medicamento Inyectable',
+                    'codigo_medicamento'    => $medObj ? ($medObj->codigo_medicamento ?? '') : '',
+                    'concentracion'         => $medObj ? ($medObj->concentracion ?? '') : '',
+                    'id_via_parenteral'     => $idVia,
+                    'via_parenteral_nombre' => $viaEncontrada ? $viaEncontrada->nombre : $nombreViaParsed,
+                    'cantidad'              => (int) ($itemOriginal['cantidad'] ?? 1),
+                    'id_persona'            => (int) $this->idPersona,
+                    'id_especialista'       => $this->idEspecialista,
+                    'item_receta_original'  => $itemOriginal,
+                ];
+            }
+
+            // Cargar en la tabla superior SOLO las inyecciones de la receta que NO fueron registradas aún
+            $inyectablesPendientes = [];
+            foreach ($detallesReceta as $det) {
+                if (in_array($det->id, $idsDetallesUsados)) {
+                    continue;
+                }
+                $med = Medicamento::where('id', $det->id_medicamento)
+                    ->where(function ($q) {
+                        $q->where('forma_farmaceutica', 'ILIKE', '%Inyectable%')
+                          ->orWhere('nombre', 'ILIKE', '%Inyectable%');
+                    })
+                    ->first();
+
+                if (!$med) {
+                    continue;
+                }
+
+                $inyectablesPendientes[] = [
+                    'id_detalle'        => $det->id,
+                    'id_medicamento'    => $det->id_medicamento,
+                    'codigo'            => $med->codigo_medicamento ?? '',
+                    'nombre'            => $med->nombre ?? 'Medicamento Inyectable',
+                    'concentracion'     => $med->concentracion ?? '',
+                    'cantidad'          => $det->cantidad ?? 1,
+                    'via_sugerida'      => $det->forma_adm ?? '',
+                    'id_via_parenteral' => '',
+                ];
+            }
+            $this->medicamentosRecetaSistema = $inyectablesPendientes;
+        } else {
+            // MODO RECETA MANUAL
+            $this->tipoReceta = 'MANUAL';
+            $recManual = $registro->recetaManual ?: ($registro->id_receta_manual ? RecetaManual::find($registro->id_receta_manual) : null);
+
+            $this->idRecetaManualEditar = $recManual ? $recManual->id : $registro->id_receta_manual;
+            $this->numeroRecetaManual   = $recManual ? (string) ($recManual->numero_receta ?? '') : '';
+            $this->fechaEmisionManual   = ($recManual && $recManual->fecha_receta)
+                ? $recManual->fecha_receta->format('Y-m-d')
+                : optional($registro->created_at)->format('Y-m-d');
+            $this->idEspecialista       = (int) ($recManual->id_especialista ?? $registro->id_especialista ?? 0) ?: null;
+
+            // Resolver nombre del médico solicitante desde NestJS
+            if ($this->idEspecialista) {
+                try {
+                    $espData = app(EnfermeriaNestService::class)->obtenerEspecialistaPorId($this->idEspecialista);
+                    if (!empty($espData) && is_array($espData)) {
+                        $nomEsp = $espData['nombreCompleto'] ?? $espData['nombre'] ?? "ESPECIALISTA #{$this->idEspecialista}";
+                        $espRaw = $espData['especialidad'] ?? null;
+                        $espNom = is_array($espRaw) ? ($espRaw['nombre'] ?? '') : (is_string($espRaw) ? $espRaw : '');
+                        $this->seleccionarEspecialista($this->idEspecialista, (string) $nomEsp, (string) $espNom);
+                    } else {
+                        $this->nombreEspecialistaSeleccionado = "ESPECIALISTA #{$this->idEspecialista}";
+                    }
+                } catch (\Throwable $e) {
+                    $this->nombreEspecialistaSeleccionado = "ESPECIALISTA #{$this->idEspecialista}";
+                }
+            }
+
+            foreach ($registro->medicamentos as $regMed) {
+                $medObj = $regMed->medicamento ?: Medicamento::find($regMed->id_medicamento);
+                [$nombreViaParsed, $nroRecParsed] = $this->extraerViaYRecetaDeObservacion(
+                    (string) $regMed->observacion,
+                    $viaDefault ? $viaDefault->nombre : 'Intramuscular',
+                    $this->numeroRecetaManual ?: 'S/N'
+                );
+                $viaEncontrada = $viasMap->get(mb_strtolower(trim($nombreViaParsed)));
+                $idVia = $viaEncontrada ? (int) $viaEncontrada->id : (int) ($registro->id_via_parenteral ?: 1);
+
+                if ($this->numeroRecetaManual === '' && $nroRecParsed && $nroRecParsed !== 'S/N') {
+                    $this->numeroRecetaManual = $nroRecParsed;
+                }
+
+                $this->inyeccionesIngresados[] = [
+                    'id_receta'             => null,
+                    'nro_receta'            => $this->numeroRecetaManual ?: ($nroRecParsed ?: 'S/N'),
+                    'id_medicamento'        => (int) $regMed->id_medicamento,
+                    'codigo_medicamento'    => $medObj ? ($medObj->codigo_medicamento ?? '') : '',
+                    'medicamento_nombre'    => $medObj ? $medObj->nombre : 'Inyectable',
+                    'concentracion'         => $medObj ? ($medObj->concentracion ?? '') : '',
+                    'id_via_parenteral'     => $idVia,
+                    'via_parenteral_nombre' => $viaEncontrada ? $viaEncontrada->nombre : $nombreViaParsed,
+                    'es_manual'             => true,
+                    'cantidad'              => 1,
+                ];
+            }
+        }
+
+        // 4. Cargar checklist de procedimientos complementarios
+        if ($proc = $registro->procedimiento) {
+            $this->curacion_plana      = (bool) $proc->curacion_plana;
+            $this->curacion_infectada  = (bool) $proc->curacion_infectada;
+            $this->oxigenoterapia      = (bool) $proc->oxigenoterapia;
+            $this->retiro_puntos       = (bool) $proc->retiro_puntos;
+            $this->prueba_sensibilidad = (bool) $proc->prueba_sensibilidad;
+            $this->sangria             = (bool) $proc->sangria;
+            $this->signos_vitales      = (bool) $proc->signos_vitales;
+            $this->tx_vo               = (bool) $proc->tx_vo;
+            $this->orientacion_salud   = (bool) $proc->orientacion_salud;
+            $this->vendajes            = (bool) $proc->vendajes;
+            $this->nebulizacion        = (bool) $proc->nebulizacion;
+            $this->otros               = !empty($proc->otros);
+            $this->obs_otros           = (string) ($proc->otros ?? '');
+
+            $this->cargarObservacionesProcedimientos((string) ($proc->observaciones ?? ''));
+        }
+    }
+
+    private function extraerViaYRecetaDeObservacion(string $observacion, string $viaFallback, string $recetaFallback): array
+    {
+        $via = $viaFallback;
+        $receta = $recetaFallback;
+
+        if (preg_match('/Vía:\s*([^|]+)/i', $observacion, $mVia)) {
+            $via = trim($mVia[1]);
+        }
+        if (preg_match('/Receta:\s*(.+)$/i', $observacion, $mRec)) {
+            $receta = trim($mRec[1]);
+        }
+
+        return [$via, $receta];
+    }
+
+    private function cargarObservacionesProcedimientos(string $observaciones): void
+    {
+        if (trim($observaciones) === '') {
+            return;
+        }
+        $mapa = [
+            'Curación plana'      => 'obs_curacion_plana',
+            'Curación infectada'  => 'obs_curacion_infectada',
+            'Oxigenoterapia'      => 'obs_oxigenoterapia',
+            'Retiro puntos'       => 'obs_retiro_puntos',
+            'Prueba sensibilidad' => 'obs_prueba_sensibilidad',
+            'Sangría'             => 'obs_sangria',
+            'Signos vitales'      => 'obs_signos_vitales',
+            'Tx VO'               => 'obs_tx_vo',
+            'Orientación salud'   => 'obs_orientacion_salud',
+            'Vendajes'            => 'obs_vendajes',
+            'Nebulización'        => 'obs_nebulizacion',
+        ];
+        foreach (explode('|', $observaciones) as $segmento) {
+            $partes = explode(':', $segmento, 2);
+            if (count($partes) === 2) {
+                $etiqueta = trim($partes[0]);
+                $valor    = trim($partes[1]);
+                if (isset($mapa[$etiqueta])) {
+                    $prop = $mapa[$etiqueta];
+                    $this->{$prop} = $valor;
+                }
+            }
+        }
     }
 
         // Se dispara cuando la enfermera teclea en el input
@@ -172,14 +439,18 @@ class InyectablesRegister extends Component
 
     public function render()
     {
-        // El render() queda totalmente limpio e instantáneo
-        return view('livewire.enfermeria.inyectables.inyectables-register');
-    }
+        $nestService = app(\App\Services\EnfermeriaNestService::class);
 
-    public function cargarMedicamentosInyectables()
-    {
-        // Filtro directo en PostgreSQL de Fase 2:
-        $this->medicamentosCatalogo = Medicamento::query()
+        // 1. Catálogo de vías parenterales
+        $viasParenterales = \App\Models\Enfermeria\ViaParenteral::where('estado', true)
+            ->orderBy('nombre')
+            ->get();
+
+        // 2. Catálogo de especialistas
+        $especialistas = $nestService->listarEspecialistasHabilitados() ?? [];
+
+        // 3. Catálogo de medicamentos (¡AQUÍ RESCATAMOS TU FILTRO!)
+        $medicamentosCatalogo = \App\Models\Farmacia\Medicamento::query()
             ->where('estado', true)
             ->where(function ($q) {
                 $q->where('forma_farmaceutica', 'ILIKE', '%Inyectable%')
@@ -187,92 +458,158 @@ class InyectablesRegister extends Component
                   ->orWhere('forma_farmaceutica', 'ILIKE', '%Frasco%');
             })
             ->orderBy('nombre', 'asc')
-            ->get()
-            ->toArray(); // <-- Convierte la Collection de Eloquent a array nativo
+            ->get(); // <-- Le quitamos el toArray() porque a Blade le gustan más las Collections
+
+        // Envía todo a la vista
+        return view('livewire.enfermeria.inyectables.inyectables-register', compact(
+            'viasParenterales', 
+            'especialistas', 
+            'medicamentosCatalogo'
+        ));
     }
+
     // Cambiar tipo de receta (SISTEMA / MANUAL)
     public function setTipoReceta(string $tipo)
     {
         $this->tipoReceta = $tipo;
-    }
 
-   // --- MODO SISTEMA: BUSCAR RECETA UTILIZANDO TUS MODELOS ELOQUENT ---
+        // === NUEVO: Limpiar la tabla de inyecciones para que no pasen a la otra pestaña ===
+        $this->inyeccionesIngresados = [];
+        // ====================================================================================
+
+        // Limpiar los datos compartidos del paciente al cambiar de pestaña
+        $this->idPersona              = null;
+        $this->nombreCompletoPaciente = '';
+        $this->matriculaPaciente      = '';
+        $this->ciPaciente             = '';
+        
+        // Limpiar datos específicos de SISTEMA
+        $this->nroRecetaBusqueda         = '';
+        $this->recetaSistemaEncontrada   = [];
+        $this->medicamentosRecetaSistema = [];
+
+        // Limpiar datos específicos de MANUAL
+        $this->limpiarEspecialista();
+        $this->limpiarMedicamentoInyectable();
+        $this->fechaEmisionManual = null;
+        $this->numeroRecetaManual = '';
+        $this->cantidadManual     = null;
+        $this->idViaParenteralManual = null;
+    }
+    // --- MODO SISTEMA: BUSCAR RECETA UTILIZANDO TUS MODELOS ELOQUENT ---
     public function buscarRecetaSistema()
     {
+        // Normalizar por seguridad en servidor (solo dígitos y sin ceros a la izquierda)
+        $this->nroRecetaBusqueda = substr(ltrim(preg_replace('/[^0-9]/', '', trim($this->nroRecetaBusqueda)), '0'), 0, 10);
+
         $this->validate([
-            'nroRecetaBusqueda' => 'required|string|min:1',
+            'nroRecetaBusqueda' => ['required', 'regex:/^[1-9][0-9]*$/'],
         ], [
             'nroRecetaBusqueda.required' => 'Ingrese el número de receta institucional.',
+            'nroRecetaBusqueda.regex'    => 'El número de receta debe contener únicamente números y no puede comenzar con 0.',
         ]);
 
-        $termino = trim($this->nroRecetaBusqueda);
+        $termino = $this->nroRecetaBusqueda;
+
+        // 1. LIMPIAR TABLA DE RESULTADOS DE BÚSQUEDA ANTERIOR
+        $this->recetaSistemaEncontrada   = [];
+        $this->medicamentosRecetaSistema = [];
+
+        if (empty($this->inyeccionesIngresados)) {
+            $this->nombreCompletoPaciente = '';
+            $this->matriculaPaciente      = '';
+            $this->ciPaciente             = '';
+            $this->idPersona              = null;
+            $this->idEspecialista         = null;
+        }
 
         try {
-            // 1. Buscar la receta institucional
-            $receta = \App\Models\ConsultaExterna\Receta::where(function ($query) use ($termino) {
-                    $query->where('nro_receta', $termino)
-                          ->orWhere('id', is_numeric($termino) ? (int)$termino : 0);
-                })
-                ->first();
+            // 2. Buscar comparando solo los dígitos después de los ceros a la izquierda (ej: BD '01589' == '1589')
+            $receta = \App\Models\ConsultaExterna\Receta::whereRaw(
+                "LTRIM(TRIM(nro_receta::text), '0') = ?",
+                [(string) $termino]
+            )->first();
 
             if (!$receta) {
-                $this->medicamentosRecetaSistema = [];
-                $this->recetaSistemaEncontrada = [];
                 $this->dispatch('alertaError', mensaje: 'No se encontró ninguna receta con el número ingresado.');
                 return;
             }
+
+            // === IMPEDIR REGISTRAR UNA RECETA DEL SISTEMA YA REGISTRADA ===
+            $yaRegistrada = RegistroInyeccion::where('id_receta', $receta->id)
+                ->where('estado', true)
+                ->when($this->modoEdicion && $this->idRegistroEditar, function ($q) {
+                    $q->where('id', '!=', $this->idRegistroEditar);
+                })
+                ->exists();
+
+            if ($yaRegistrada) {
+                $this->dispatch('alertaError', mensaje: "La receta N° {$termino} ya fue registrada anteriormente.");
+                $this->nroRecetaBusqueda = '';
+                return;
+            }
+
+            // === IMPEDIR MEZCLAR PACIENTES ===
+            // Si ya hay inyecciones en la lista, verificamos que el id_persona sea el mismo
+            if (!empty($this->inyeccionesIngresados)) {
+                $idPacienteEnLista = $this->inyeccionesIngresados[0]['id_persona'];
+
+                if ((int)$receta->id_persona !== (int)$idPacienteEnLista) {
+                    $this->dispatch('alertaError', mensaje: 'No puede combinar recetas de diferentes pacientes. Guarde o cancele las inyecciones actuales.');
+                    // Limpiamos el buscador para evitar confusiones
+                    $this->nroRecetaBusqueda = ''; 
+                    return; // Abortamos la búsqueda
+                }
+            }
+            // =======================================================
 
             $this->recetaSistemaEncontrada = $receta->toArray();
             $this->idPersona = $receta->id_persona;
             $this->idEspecialista = $receta->id_especialista;
 
-            // 2. Obtener paciente con Eloquent (o microservicio de respaldo)
-            $persona = \App\Models\Administracion\Persona::find($receta->id_persona);
+            // 3. Obtener paciente exclusivamente desde el microservicio NestJS (Etapa 1)
+            $this->nombreCompletoPaciente = "ASEGURADO SSU #{$receta->id_persona}";
+            $this->matriculaPaciente      = 'S/M';
+            $this->ciPaciente             = 'S/C';
 
-            if ($persona) {
-                $paterno  = $persona->p_apellido ?? '';
-                $materno  = $persona->s_apellido ?? '';
-                $nombres  = $persona->nombres ?? '';
-                $this->nombreCompletoPaciente = trim("{$paterno} {$materno} {$nombres}");
-                $this->ciPaciente             = $persona->ci ?? '';
-                $this->matriculaPaciente      = $persona->matricula_seguro ?? 'S/M';
-            } else {
-                try {
-                    $token = session('access_token', session('token', ''));
-                    $baseUrl = config('services.nestjs.url', 'http://127.0.0.1:3000/api');
-                    $res = \Illuminate\Support\Facades\Http::withToken($token)
-                        ->timeout(3)
-                        ->get("{$baseUrl}/pacientes/{$receta->id_persona}");
+            try {
+                $nestService = app(EnfermeriaNestService::class);
+                $dataP = $nestService->obtenerPacientePorId((int) $receta->id_persona);
 
-                    if ($res->successful() && !empty($res->json())) {
-                        $dataP = $res->json();
-                        $this->nombreCompletoPaciente = $dataP['nombreCompleto'] ?? $dataP['nombre_completo'] ?? "ASEGURADO #{$receta->id_persona}";
-                        $this->ciPaciente             = $dataP['ci'] ?? '';
-                        $this->matriculaPaciente      = $dataP['matricula'] ?? 'S/M';
-                    } else {
-                        $this->nombreCompletoPaciente = "ASEGURADO SSU #{$receta->id_persona}";
-                        $this->matriculaPaciente      = 'S/M';
-                        $this->ciPaciente             = '';
-                    }
-                } catch (\Throwable $e) {
-                    $this->nombreCompletoPaciente = "ASEGURADO SSU #{$receta->id_persona}";
-                    $this->matriculaPaciente      = 'S/M';
-                    $this->ciPaciente             = '';
+                if (!empty($dataP) && is_array($dataP)) {
+                    $this->nombreCompletoPaciente = trim($dataP['nombreCompleto'] ?? $dataP['nombre_completo'] ?? "ASEGURADO SSU #{$receta->id_persona}");
+                    $this->ciPaciente             = !empty($dataP['ci']) ? trim((string) $dataP['ci']) : 'S/C';
+                    $this->matriculaPaciente      = !empty($dataP['matricula']) ? trim((string) $dataP['matricula']) : 'S/M';
                 }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Error NestJS al obtener paciente {$receta->id_persona}: " . $e->getMessage());
             }
 
-            // 3. Consultar los detalles de medicamentos de la receta
+            // 4. Consultar los detalles de medicamentos de la receta
             $detalles = \App\Models\ConsultaExterna\RecetaMedicamento::where('id_receta', $receta->id)->get();
 
             if ($detalles->isEmpty()) {
-                $this->medicamentosRecetaSistema = [];
                 $this->dispatch('alertaError', mensaje: 'La receta existe pero no tiene medicamentos prescritos.');
                 return;
             }
 
-            // 4. Mapear filtrando ÚNICAMENTE los medicamentos cuya forma farmacéutica sea "Inyectable"
+            // === NUEVA VALIDACIÓN: OBTENER LOS DETALLES QUE YA ESTÁN EN LA TABLA INFERIOR ===
+            $detallesYaAgregados = collect($this->inyeccionesIngresados)
+                ->pluck('item_receta_original.id_detalle')
+                ->filter()
+                ->toArray();
+            // ===================================================================================
+
+            // 5. Mapear filtrando ÚNICAMENTE los medicamentos cuya forma farmacéutica sea "Inyectable"
             $inyectables = [];
             foreach ($detalles as $det) {
+                
+                // === EVITAR DUPLICADOS ===
+                // Si este detalle de receta ya está en la tabla de abajo, lo saltamos
+                if (in_array($det->id, $detallesYaAgregados)) {
+                    continue;
+                }
+
                 $med = \App\Models\Farmacia\Medicamento::where('id', $det->id_medicamento)
                     ->where(function($q) {
                         $q->where('forma_farmaceutica', 'ILIKE', '%Inyectable%')
@@ -280,7 +617,7 @@ class InyectablesRegister extends Component
                     })
                     ->first();
 
-                // Si no es inyectable (ej. comprimidos, jarabes, etc.), se omite
+                // Si no es inyectable, se omite
                 if (!$med) {
                     continue;
                 }
@@ -290,26 +627,51 @@ class InyectablesRegister extends Component
                     'id_medicamento'    => $det->id_medicamento,
                     'codigo'            => $med->codigo_medicamento ?? '',
                     'nombre'            => $med->nombre ?? 'Medicamento Inyectable',
+                    'concentracion'     => $med->concentracion ?? '',
                     'cantidad'          => $det->cantidad ?? 1,
-                    'via_sugerida'      => $det->forma_adm ?? 'Intramuscular',
-                    'id_via_parenteral' => 1, // Por defecto Intramuscular
+                    'via_sugerida'      => $det->forma_adm ?? '',
+                    'id_via_parenteral' => '',
                 ];
             }
 
             if (empty($inyectables)) {
-                $this->medicamentosRecetaSistema = [];
-                $this->dispatch('alertaError', mensaje: 'La receta no contiene medicamentos de tipo inyectable.');
+                // Si la receta existe pero todos sus inyectables ya están en la lista inferior
+                if (!empty($detallesYaAgregados)) {
+                    $this->dispatch('alertaError', mensaje: 'Todos los inyectables de esta receta ya fueron agregados a la lista.');
+                } else {
+                    $this->dispatch('alertaError', mensaje: 'La receta no contiene medicamentos de tipo inyectable.');
+                }
                 return;
             }
 
             $this->medicamentosRecetaSistema = $inyectables;
-            $this->dispatch('alertaExito', mensaje: 'Receta cargada con éxito. Se muestran solo inyectables.');
 
         } catch (\Throwable $th) {
             $this->dispatch('alertaError', mensaje: 'Error al buscar receta: ' . $th->getMessage());
         }
     }
 
+    // Este método se activa al borrar o cambiar "nroRecetaBusqueda"
+    public function updatedNroRecetaBusqueda(): void
+    {
+        // Mantener solo dígitos y eliminar ceros al inicio
+        $soloNumeros = preg_replace('/[^0-9]/', '', (string) $this->nroRecetaBusqueda);
+        $this->nroRecetaBusqueda = substr(ltrim($soloNumeros, '0'), 0, 10);
+
+        // Si el campo está vacío, limpiamos la información de la receta buscada (conservando el paciente si ya hay inyecciones en la lista)
+        if (trim($this->nroRecetaBusqueda) === '') {
+            if (empty($this->inyeccionesIngresados)) {
+                $this->nombreCompletoPaciente = '';
+                $this->matriculaPaciente      = '';
+                $this->ciPaciente             = '';
+                $this->idPersona              = null;
+                $this->idEspecialista         = null;
+            }
+            
+            $this->recetaSistemaEncontrada   = [];
+            $this->medicamentosRecetaSistema = [];
+        }
+    }
    // Se ejecuta automáticamente cuando la enfermera teclea en el buscador
     public function updatedBuscarEspecialista(): void
     {
@@ -347,24 +709,33 @@ class InyectablesRegister extends Component
             return;
         }
 
+        try {
+            $this->validate([
+                "medicamentosRecetaSistema.{$index}.id_via_parenteral" => 'required|integer',
+            ], [
+                "medicamentosRecetaSistema.{$index}.id_via_parenteral.required" => 'Debe seleccionar una vía parenteral.',
+                "medicamentosRecetaSistema.{$index}.id_via_parenteral.integer"  => 'Seleccione una vía parenteral válida.',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->dispatch('alertaError', mensaje: 'Debe seleccionar una vía parenteral para el medicamento.');
+            throw $e;
+        }
+
         $item = $this->medicamentosRecetaSistema[$index];
 
         // 1. Obtener nombre legible de la vía parenteral
-        $nombreVia = 'Intramuscular';
-        foreach ($this->viasParenterales as $via) {
-            $vId = is_array($via) ? $via['id'] : $via->id;
-            if ($vId == $item['id_via_parenteral']) {
-                $nombreVia = is_array($via) ? $via['nombre'] : $via->nombre;
-                break;
-            }
-        }
+        $via = \App\Models\Enfermeria\ViaParenteral::find($item['id_via_parenteral']);
+        $nombreVia = $via ? $via->nombre : '';
 
-        // 2. Extraer de forma estricta el ID numérico de la receta actual
+        // 2. Extraer ID numérico
         $idRecetaActual = $this->recetaSistemaEncontrada['id'] 
                        ?? $this->recetaSistemaEncontrada['id_receta'] 
                        ?? null;
 
-        // 3. Agregar a la tabla acumulada inferior con todos los datos necesarios
+        $itemOriginal = $item;
+        $itemOriginal['id_via_parenteral'] = '';
+
+        // 3. Agregar a la tabla acumulada inferior
         $this->inyeccionesIngresados[] = [
             'nro_receta'            => (string) $this->nroRecetaBusqueda,
             'id_receta'             => $idRecetaActual ? (int) $idRecetaActual : null,
@@ -372,147 +743,375 @@ class InyectablesRegister extends Component
             'id_medicamento'        => (int) $item['id_medicamento'],
             'medicamento_nombre'    => $item['nombre'],
             'codigo_medicamento'    => $item['codigo'] ?? '',
+            'concentracion'         => $item['concentracion'] ?? '',
             'id_via_parenteral'     => (int) $item['id_via_parenteral'],
             'via_parenteral_nombre' => $nombreVia,
             'cantidad'              => (int) ($item['cantidad'] ?? 1),
             'id_persona'            => (int) $this->idPersona,
             'id_especialista'       => !empty($this->idEspecialista) ? (int) $this->idEspecialista : null,
-            'item_receta_original'  => $item,
+            'item_receta_original'  => $itemOriginal, // Esto es CLAVE para poder restaurarlo después
         ];
 
-        // 4. Remover el medicamento seleccionado de la tabla superior
+        // 4. Remover el medicamento seleccionado de la tabla superior para evitar duplicados
         unset($this->medicamentosRecetaSistema[$index]);
+        // Reindexar el arreglo para que no queden huecos en los índices de Livewire
         $this->medicamentosRecetaSistema = array_values($this->medicamentosRecetaSistema);
-
-        $this->dispatch('alertaExito', mensaje: 'Inyección agregada a la lista.');
+        $this->resetValidation();
     }
 
-    // --- GUARDADO TRANSACCIONAL ATÓMICO (AGRUPADO POR RECETA) ---
-   // --- GUARDADO TRANSACCIONAL ATÓMICO (AGRUPADO POR RECETA) ---
+   // --- GUARDADO TRANSACCIONAL ATÓMICO ---
     public function guardarAtencion()
     {
-        // 1. Validaciones previas
-        if (empty($this->inyeccionesIngresados)) {
-            $this->dispatch('alertaError', mensaje: 'Debe ingresar al menos una inyección en la lista.');
-            return;
-        }
+        // 1. Validaciones unificadas para activar los bordes rojos (is-invalid) en Blade
+        try {
+            $reglas = [
+                'idPersona'             => 'required|integer',
+                'inyeccionesIngresados' => 'required|array|min:1',
+            ];
+            
+            $mensajes = [
+                'idPersona.required'             => 'Debe seleccionar un paciente antes de guardar.',
+                'idPersona.integer'              => 'Debe seleccionar un paciente válido.',
+                'inyeccionesIngresados.required' => 'Debe ingresar al menos una inyección en la lista inferior.',
+                'inyeccionesIngresados.min'      => 'Debe ingresar al menos una inyección en la lista inferior.',
+            ];
 
-        if (empty($this->idPersona) && !empty($this->inyeccionesIngresados[0]['id_persona'])) {
-            $this->idPersona = (int) $this->inyeccionesIngresados[0]['id_persona'];
-        }
+            // Si es receta manual, exigimos médico, número de receta y fecha
+            if ($this->tipoReceta === 'MANUAL') {
+                $this->numeroRecetaManual = substr(ltrim(preg_replace('/[^0-9]/', '', (string) $this->numeroRecetaManual), '0'), 0, 10);
+                $reglas['idEspecialista']     = 'required|integer';
+                $reglas['numeroRecetaManual'] = ['required', 'regex:/^[1-9][0-9]*$/'];
+                $reglas['fechaEmisionManual'] = 'required|date';
+                
+                $mensajes['idEspecialista.required']     = 'Debe seleccionar el médico solicitante de la receta manual.';
+                $mensajes['numeroRecetaManual.required'] = 'El número de receta manual es obligatorio.';
+                $mensajes['numeroRecetaManual.regex']    = 'El número de receta debe ser un número entero positivo sin ceros adelante ni signos.';
+                $mensajes['fechaEmisionManual.required'] = 'La fecha de emisión de la receta manual es obligatoria.';
+            }
 
-        if (empty($this->idPersona)) {
-            $this->dispatch('alertaError', mensaje: 'No se ha identificado al paciente.');
-            return;
+            $this->validate($reglas, $mensajes);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // Lanza la alerta de SweetAlert y luego dispara el error visual en rojo
+            $this->dispatch('alertaError', mensaje: collect($e->errors())->first()[0]);
+            throw $e; 
         }
 
         try {
             DB::transaction(function () {
-                $idUsuario = auth()->id() ?? session('user_id', 1);
+                $idUser = auth()->id() ?? 1;
+                $observacionesProc = $this->construirObservacionesProcedimientos();
+                $datosProcedimiento = [
+                    'curacion_plana'      => $this->curacion_plana,
+                    'curacion_infectada'  => $this->curacion_infectada,
+                    'oxigenoterapia'      => $this->oxigenoterapia,
+                    'retiro_puntos'       => $this->retiro_puntos,
+                    'prueba_sensibilidad' => $this->prueba_sensibilidad,
+                    'sangria'             => $this->sangria,
+                    'signos_vitales'      => $this->signos_vitales,
+                    'tx_vo'               => $this->tx_vo,
+                    'orientacion_salud'   => $this->orientacion_salud,
+                    'vendajes'            => $this->vendajes,
+                    'nebulizacion'        => $this->nebulizacion,
+                    'otros'               => $this->otros ? $this->obs_otros : null,
+                    'observaciones'       => $observacionesProc !== '' ? $observacionesProc : null,
+                    'estado'              => true,
+                ];
 
-                // 2. Agrupar medicamentos por procedencia
-                $gruposPorReceta = [];
-                foreach ($this->inyeccionesIngresados as $item) {
-                    $idRec = $item['id_receta'] ?? null;
-                    $clave = $idRec ? "SIS_{$idRec}" : "MANUAL";
-                    $gruposPorReceta[$clave][] = $item;
-                }
+                if ($this->tipoReceta === 'MANUAL') {
+                    $primerMed = $this->inyeccionesIngresados[0]['id_medicamento'] ?? null;
+                    $primeraInyeccion = $this->inyeccionesIngresados[0];
+                    $nroRecetaGuardar = !empty(trim($this->numeroRecetaManual))
+                        ? trim($this->numeroRecetaManual)
+                        : ($primeraInyeccion['nro_receta'] ?? null);
 
-                $esPrimerRegistro = true;
-
-                // 3. Iterar cada grupo de prescripción
-                foreach ($gruposPorReceta as $clave => $itemsDelGrupo) {
-                    $primerItem = $itemsDelGrupo[0];
-                    $idRecetaActual = $primerItem['id_receta'] ?? null;
-                    $idRecetaManualActual = null;
-
-                    // SI ES RECETA MANUAL: INSERTAR EN enfermeria.receta_manual
-                    if (empty($idRecetaActual)) {
-                        $especialistaId = $primerItem['id_especialista'] ?? $this->idEspecialista ?? null;
-                        $fechaManual     = $primerItem['fecha_receta'] ?? $this->fechaEmisionManual ?? now()->toDateString();
-                        $primerMedId     = $primerItem['id_medicamento'] ?? null;
-
-                        $idRecetaManualActual = DB::table('enfermeria.receta_manual')->insertGetId([
-                            'id_persona'      => (int) $this->idPersona,
-                            'id_especialista' => $especialistaId ? (int) $especialistaId : 1,
-                            'id_medicamento'  => (int) $primerMedId,
-                            'fecha_receta'    => $fechaManual,
-                            'estado'          => true,
-                            'id_user_created' => (int) $idUsuario,
-                            'created_at'      => now(),
-                            'updated_at'      => now(),
-                        ]);
+                    if (!empty($nroRecetaGuardar) && $this->existeRecetaManualActiva((string) $nroRecetaGuardar)) {
+                        throw new \RuntimeException("La receta manual N° {$nroRecetaGuardar} ya fue registrada anteriormente.");
                     }
 
-                    // A. Insertar Cabecera: enfermeria.registro_inyeccion
-                    $idViaGeneral = $primerItem['id_via_parenteral'] ?? 1;
-                    $espId = $primerItem['id_especialista'] ?? $this->idEspecialista ?? null;
+                    if ($this->modoEdicion && $this->idRegistroEditar) {
+                        $registro = RegistroInyeccion::findOrFail($this->idRegistroEditar);
+                        $idRecManual = $this->idRecetaManualEditar ?: $registro->id_receta_manual;
 
-                    $idRegistroInyeccion = DB::table('enfermeria.registro_inyeccion')->insertGetId([
-                        'id_persona'        => (int) $this->idPersona,
-                        'id_especialista'   => $espId ? (int) $espId : null,
-                        'id_via_parenteral' => (int) $idViaGeneral,
-                        'id_receta'         => $idRecetaActual ? (int) $idRecetaActual : null,
-                        'id_receta_manual'  => $idRecetaManualActual, // ID generado en receta_manual
-                        'estado'            => true,
-                        'id_user_created'   => (int) $idUsuario,
-                        'created_at'        => now(),
-                        'updated_at'        => now(),
-                    ]);
-
-                    // B. Insertar cada fármaco en enfermeria.registro_inyeccion_medicamento
-                    foreach ($itemsDelGrupo as $med) {
-                        $obs = "Vía: " . ($med['via_parenteral_nombre'] ?? 'General') . " | Receta: " . ($med['nro_receta'] ?? 'S/N');
-                        if (!empty($med['observacion'])) {
-                            $obs .= " | " . $med['observacion'];
+                        if ($idRecManual) {
+                            RecetaManual::where('id', $idRecManual)->update([
+                                'numero_receta'   => $nroRecetaGuardar,
+                                'id_persona'      => $this->idPersona,
+                                'id_especialista' => $this->idEspecialista,
+                                'id_medicamento'  => $primerMed,
+                                'fecha_receta'    => $this->fechaEmisionManual,
+                                'id_user_updated' => $idUser,
+                            ]);
+                        } else {
+                            $recMan = RecetaManual::create([
+                                'numero_receta'   => $nroRecetaGuardar,
+                                'id_persona'      => $this->idPersona,
+                                'id_especialista' => $this->idEspecialista,
+                                'id_medicamento'  => $primerMed,
+                                'fecha_receta'    => $this->fechaEmisionManual,
+                                'estado'          => true,
+                                'id_user_created' => $idUser,
+                            ]);
+                            $idRecManual = $recMan->id;
                         }
 
-                        DB::table('enfermeria.registro_inyeccion_medicamento')->insert([
-                            'id_registro_inyeccion' => $idRegistroInyeccion,
-                            'id_medicamento'        => (int) $med['id_medicamento'],
-                            'observacion'           => $obs,
-                            'estado'                => true,
-                            'id_user_created'       => (int) $idUsuario,
-                            'created_at'            => now(),
-                            'updated_at'            => now(),
+                        $registro->update([
+                            'id_persona'        => $this->idPersona,
+                            'id_especialista'   => $this->idEspecialista ?? 1,
+                            'id_via_parenteral' => $primeraInyeccion['id_via_parenteral'],
+                            'id_receta_manual'  => $idRecManual,
+                            'id_user_updated'   => $idUser,
                         ]);
-                    }
 
-                    // C. Registrar Procedimientos Complementarios en la cabecera principal
-                    if ($esPrimerRegistro) {
-                        DB::table('enfermeria.registro_inyeccion_procedimiento')->insert([
-                            'id_registro_inyeccion' => $idRegistroInyeccion,
-                            'curacion_plana'        => (bool) $this->curacion_plana,
-                            'curacion_infectada'    => (bool) $this->curacion_infectada,
-                            'oxigenoterapia'        => (bool) $this->oxigenoterapia,
-                            'retiro_puntos'         => (bool) $this->retiro_puntos,
-                            'prueba_sensibilidad'   => (bool) $this->prueba_sensibilidad,
-                            'sangria'               => (bool) $this->sangria,
-                            'signos_vitales'        => (bool) $this->signos_vitales,
-                            'tx_vo'                 => (bool) $this->tx_vo,
-                            'orientacion_salud'     => (bool) $this->orientacion_salud,
-                            'vendajes'              => (bool) $this->vendajes,
-                            'nebulizacion'          => (bool) $this->nebulizacion,
-                            'otros'                 => (bool) $this->otros,
-                            'observaciones'         => $this->construirObservacionesProcedimientos(),
-                            'estado'                => true,
-                            'id_user_created'       => (int) $idUsuario,
-                            'created_at'            => now(),
-                            'updated_at'            => now(),
+                        RegistroInyeccionMedicamento::where('id_registro_inyeccion', $registro->id)->delete();
+                        foreach ($this->inyeccionesIngresados as $item) {
+                            $nroItem = $nroRecetaGuardar ?: ($item['nro_receta'] ?? 'S/N');
+                            RegistroInyeccionMedicamento::create([
+                                'id_registro_inyeccion' => $registro->id,
+                                'id_medicamento'        => $item['id_medicamento'],
+                                'observacion'           => "Vía: {$item['via_parenteral_nombre']} | Receta: {$nroItem}",
+                                'estado'                => true,
+                                'id_user_created'       => $registro->id_user_created ?? $idUser,
+                                'id_user_updated'       => $idUser,
+                            ]);
+                        }
+
+                        $procExistente = RegistroInyeccionProcedimiento::where('id_registro_inyeccion', $registro->id)->first();
+                        if ($procExistente) {
+                            $procExistente->update(array_merge($datosProcedimiento, [
+                                'id_user_updated' => $idUser,
+                            ]));
+                        } else {
+                            RegistroInyeccionProcedimiento::create(array_merge($datosProcedimiento, [
+                                'id_registro_inyeccion' => $registro->id,
+                                'id_user_created'       => $idUser,
+                            ]));
+                        }
+                    } else {
+                        // Creación de Receta Manual nueva
+                        $recMan = RecetaManual::create([
+                            'numero_receta'   => $nroRecetaGuardar,
+                            'id_persona'      => $this->idPersona,
+                            'id_especialista' => $this->idEspecialista,
+                            'id_medicamento'  => $primerMed,
+                            'fecha_receta'    => $this->fechaEmisionManual,
+                            'estado'          => true,
+                            'id_user_created' => $idUser,
                         ]);
-                        $esPrimerRegistro = false;
+
+                        $registro = RegistroInyeccion::create([
+                            'id_persona'        => $this->idPersona,
+                            'id_especialista'   => $this->idEspecialista ?? 1,
+                            'id_via_parenteral' => $primeraInyeccion['id_via_parenteral'],
+                            'id_receta'         => null,
+                            'id_receta_manual'  => $recMan->id,
+                            'estado'            => true,
+                            'id_user_created'   => $idUser,
+                        ]);
+
+                        foreach ($this->inyeccionesIngresados as $item) {
+                            $nroItem = $nroRecetaGuardar ?: ($item['nro_receta'] ?? 'S/N');
+                            RegistroInyeccionMedicamento::create([
+                                'id_registro_inyeccion' => $registro->id,
+                                'id_medicamento'        => $item['id_medicamento'],
+                                'observacion'           => "Vía: {$item['via_parenteral_nombre']} | Receta: {$nroItem}",
+                                'estado'                => true,
+                                'id_user_created'       => $idUser,
+                            ]);
+                        }
+
+                        RegistroInyeccionProcedimiento::create(array_merge($datosProcedimiento, [
+                            'id_registro_inyeccion' => $registro->id,
+                            'id_user_created'       => $idUser,
+                        ]));
+                    }
+                } else {
+                    // MODO SISTEMA: Agrupar por receta para registrar o actualizar cada receta del paciente con sus inyecciones
+                    $gruposPorReceta = collect($this->inyeccionesIngresados)
+                        ->groupBy(fn ($item) => (string) ($item['id_receta'] ?? $item['nro_receta']));
+
+                    $registroEditadoProcesado = false;
+                    $registroOriginal = ($this->modoEdicion && $this->idRegistroEditar)
+                        ? RegistroInyeccion::find($this->idRegistroEditar)
+                        : null;
+
+                    foreach ($gruposPorReceta as $claveReceta => $itemsReceta) {
+                        $itemsArray = $itemsReceta->values()->all();
+                        $primera = $itemsArray[0];
+                        $idRecetaGrupo = !empty($primera['id_receta']) ? (int) $primera['id_receta'] : null;
+                        $idEspecialistaGrupo = !empty($primera['id_especialista'])
+                            ? (int) $primera['id_especialista']
+                            : ($this->idEspecialista ?? 1);
+
+                        if (
+                            $registroOriginal &&
+                            !$registroEditadoProcesado &&
+                            ((int) $registroOriginal->id_receta === (int) $idRecetaGrupo || $gruposPorReceta->count() === 1)
+                        ) {
+                            $registroEditadoProcesado = true;
+                            $registroOriginal->update([
+                                'id_persona'        => $this->idPersona,
+                                'id_especialista'   => $idEspecialistaGrupo,
+                                'id_via_parenteral' => $primera['id_via_parenteral'],
+                                'id_receta'         => $idRecetaGrupo,
+                                'id_user_updated'   => $idUser,
+                            ]);
+
+                            RegistroInyeccionMedicamento::where('id_registro_inyeccion', $registroOriginal->id)->delete();
+                            foreach ($itemsArray as $item) {
+                                RegistroInyeccionMedicamento::create([
+                                    'id_registro_inyeccion' => $registroOriginal->id,
+                                    'id_medicamento'        => $item['id_medicamento'],
+                                    'observacion'           => "Vía: {$item['via_parenteral_nombre']} | Receta: {$item['nro_receta']}",
+                                    'estado'                => true,
+                                    'id_user_created'       => $registroOriginal->id_user_created ?? $idUser,
+                                    'id_user_updated'       => $idUser,
+                                ]);
+                            }
+
+                            $procExistente = RegistroInyeccionProcedimiento::where('id_registro_inyeccion', $registroOriginal->id)->first();
+                            if ($procExistente) {
+                                $procExistente->update(array_merge($datosProcedimiento, [
+                                    'id_user_updated' => $idUser,
+                                ]));
+                            } else {
+                                RegistroInyeccionProcedimiento::create(array_merge($datosProcedimiento, [
+                                    'id_registro_inyeccion' => $registroOriginal->id,
+                                    'id_user_created'       => $idUser,
+                                ]));
+                            }
+                        } else {
+                            // Validar nuevamente dentro de la transacción para evitar duplicados por doble clic o pestañas abiertas
+                            if ($idRecetaGrupo) {
+                                $duplicada = RegistroInyeccion::where('id_receta', $idRecetaGrupo)
+                                    ->where('estado', true)
+                                    ->when($this->modoEdicion && $this->idRegistroEditar, function ($q) {
+                                        $q->where('id', '!=', $this->idRegistroEditar);
+                                    })
+                                    ->exists();
+
+                                if ($duplicada) {
+                                    $nroDup = $primera['nro_receta'] ?? $idRecetaGrupo;
+                                    throw new \RuntimeException("La receta N° {$nroDup} ya fue registrada anteriormente.");
+                                }
+                            }
+
+                            // Crear un RegistroInyeccion independiente por cada receta adicional (o nueva) del paciente
+                            $nuevoRegistro = RegistroInyeccion::create([
+                                'id_persona'        => $this->idPersona,
+                                'id_especialista'   => $idEspecialistaGrupo,
+                                'id_via_parenteral' => $primera['id_via_parenteral'],
+                                'id_receta'         => $idRecetaGrupo,
+                                'id_receta_manual'  => null,
+                                'estado'            => true,
+                                'id_user_created'   => $idUser,
+                            ]);
+
+                            foreach ($itemsArray as $item) {
+                                RegistroInyeccionMedicamento::create([
+                                    'id_registro_inyeccion' => $nuevoRegistro->id,
+                                    'id_medicamento'        => $item['id_medicamento'],
+                                    'observacion'           => "Vía: {$item['via_parenteral_nombre']} | Receta: {$item['nro_receta']}",
+                                    'estado'                => true,
+                                    'id_user_created'       => $idUser,
+                                ]);
+                            }
+
+                            RegistroInyeccionProcedimiento::create(array_merge($datosProcedimiento, [
+                                'id_registro_inyeccion' => $nuevoRegistro->id,
+                                'id_user_created'       => $idUser,
+                            ]));
+                        }
                     }
                 }
             });
 
-            // Limpieza del estado y redirección
-            session()->flash('success', 'Atención de enfermería registrada con éxito.');
-            return redirect()->route('enfermeria.inyectables.index');
-
+            $evento = $this->modoEdicion ? 'InyeccionActualizada' : 'InyeccionRegistrada';
+            return redirect()->route('enfermeria.inyectables.index')->with('evento', $evento);
         } catch (\Throwable $th) {
-            \Illuminate\Support\Facades\Log::error('Error al registrar inyección y receta manual: ' . $th->getMessage());
-            $this->dispatch('alertaError', mensaje: 'Error al registrar: ' . $th->getMessage());
+            $this->dispatch('alertaError', mensaje: 'Error al registrar la atención: ' . $th->getMessage());
         }
+    }
+
+    #[On('limpiarFormularioInyeccion')]
+    public function limpiarFormulario(): void
+    {
+        $this->setTipoReceta('SISTEMA');
+        $this->curacion_plana = false;
+        $this->obs_curacion_plana = '';
+        $this->curacion_infectada = false;
+        $this->obs_curacion_infectada = '';
+        $this->oxigenoterapia = false;
+        $this->obs_oxigenoterapia = '';
+        $this->retiro_puntos = false;
+        $this->obs_retiro_puntos = '';
+        $this->prueba_sensibilidad = false;
+        $this->obs_prueba_sensibilidad = '';
+        $this->sangria = false;
+        $this->obs_sangria = '';
+        $this->signos_vitales = false;
+        $this->obs_signos_vitales = '';
+        $this->tx_vo = false;
+        $this->obs_tx_vo = '';
+        $this->orientacion_salud = false;
+        $this->obs_orientacion_salud = '';
+        $this->vendajes = false;
+        $this->obs_vendajes = '';
+        $this->nebulizacion = false;
+        $this->obs_nebulizacion = '';
+        $this->otros = false;
+        $this->obs_otros = '';
+        $this->resetValidation();
+    }
+
+    public function abrirModalEspecialistas(): void
+    {
+        $this->dispatch('modalEspecialistasLista');
+    }
+
+    #[On('especialistaSeleccionado')]
+    public function especialistaSeleccionado($id = null, $nombre = '', $especialidad = '', $datos = null): void
+    {
+        if (is_array($id)) {
+            $nombre       = $id['nombre'] ?? $nombre;
+            $especialidad = $id['especialidad'] ?? $especialidad;
+            $id           = $id['id'] ?? null;
+        } elseif (is_array($datos)) {
+            $id           = $datos['id'] ?? $id;
+            $nombre       = $datos['nombre'] ?? $nombre;
+            $especialidad = $datos['especialidad'] ?? $especialidad;
+        }
+
+        $this->seleccionarEspecialista((int) $id, (string) $nombre, (string) $especialidad);
+        $this->dispatch('cerrarModalEspecialistasLista');
+    }
+
+    public function abrirModalMedicamentos(): void
+    {
+        $this->dispatch('modalMedicamentosLista');
+    }
+
+    #[On('medicamentoInyectableSeleccionado')]
+    public function medicamentoInyectableSeleccionado($id = null, $codigo = '', $nombre = '', $datos = null): void
+    {
+        if (is_array($id)) {
+            $codigo = $id['codigo'] ?? $codigo;
+            $nombre = $id['nombre'] ?? $nombre;
+            $id     = $id['id'] ?? null;
+        } elseif (is_array($datos)) {
+            $id     = $datos['id'] ?? $id;
+            $codigo = $datos['codigo'] ?? $codigo;
+            $nombre = $datos['nombre'] ?? $nombre;
+        }
+
+        $idsYaAgregados = collect($this->inyeccionesIngresados)->pluck('id_medicamento')->toArray();
+        if (in_array((int) $id, $idsYaAgregados)) {
+            $this->dispatch('alertaError', mensaje: 'Este medicamento ya fue agregado a la lista.');
+            return;
+        }
+
+        $this->seleccionarMedicamentoInyectable((int) $id, (string) $codigo, (string) $nombre);
+        $this->dispatch('cerrarModalMedicamentosLista');
     }
 
   // Método que llama tu botón: wire:click="abrirModalPacientes"
@@ -520,18 +1119,13 @@ class InyectablesRegister extends Component
     public function cerrarModalPacientes(): void
     {
         $this->modalBuscarPaciente = false;
+        $this->dispatch('cerrarModalPersonasLista');
     }
-
-    
-
 
     // --- MODO MANUAL: MODAL DE PACIENTES (NestJS) ---
     public function abrirModalPacientes()
     {
-        $this->modalBuscarPaciente = true;
-        $this->terminoBusquedaPaciente = '';
-        $this->ejecutarBusquedaPacientesModal();
-        $this->dispatch('abrirModalAsegurados');
+        $this->dispatch('modalPersonasLista');
     }
 
     public function updatedTerminoBusquedaPaciente()
@@ -556,61 +1150,98 @@ class InyectablesRegister extends Component
         $this->dispatch('cerrarModalAsegurados');
     }
 
-    // Agregar medicamento en modo manual
-    public function agregarInyeccionManual(): void
+    private function existeRecetaManualActiva(string $numeroReceta): bool
     {
-        // Validaciones
-        if (empty($this->idPersona)) {
-            $this->dispatch('alertaError', mensaje: 'Debe seleccionar un paciente.');
-            return;
+        $nroLimpio = trim($numeroReceta);
+        if ($nroLimpio === '' || mb_strtoupper($nroLimpio) === 'S/N') {
+            return false;
         }
 
-        if (empty($this->idMedicamentoManual)) {
-            $this->dispatch('alertaError', mensaje: 'Debe seleccionar un medicamento inyectable.');
-            return;
-        }
+        $soloDigitos = ctype_digit($nroLimpio) ? ltrim($nroLimpio, '0') : null;
 
-        if (empty($this->idViaParenteralManual)) {
-            $this->dispatch('alertaError', mensaje: 'Debe seleccionar una vía parenteral.');
-            return;
-        }
-
-        // Obtener nombres para la visualización en la tabla
-        $med = \App\Models\Farmacia\Medicamento::find($this->idMedicamentoManual);
-        $via = \App\Models\Enfermeria\ViaParenteral::find($this->idViaParenteralManual);
-
-        $nombreMed = $med ? "{$med->codigo_medicamento} - {$med->nombre}" : "Medicamento #{$this->idMedicamentoManual}";
-        $nombreVia = $via ? $via->nombre : 'Vía General';
-
-        // Agregar al arreglo temporal en memoria
-        $this->inyeccionesIngresados[] = [
-            'tipo'                  => 'MANUAL',
-            'nro_receta'            => 'S/N',
-            'id_receta'             => null,
-            'id_receta_manual'      => null, // Se generará en la transacción
-            'id_persona'            => $this->idPersona,
-            'id_especialista'       => $this->idEspecialista ?: null,
-            'fecha_receta'          => $this->fechaEmisionManual ?: now()->toDateString(),
-            'id_medicamento'        => $this->idMedicamentoManual,
-            'medicamento_nombre'    => $nombreMed,
-            'id_via_parenteral'     => $this->idViaParenteralManual,
-            'via_parenteral_nombre' => $nombreVia,
-            'cantidad'              => $this->cantidadManual ?: 1,
-            'observacion'           => "Receta manual emitida el " . ($this->fechaEmisionManual ?: now()->toDateString()),
-        ];
-
-        // Limpiar el selector de medicamento y cantidad
-        $this->limpiarMedicamentoInyectable();
-        $this->cantidadManual = 1;
+        return RegistroInyeccion::where('estado', true)
+            ->when($this->modoEdicion && $this->idRegistroEditar, function ($q) {
+                $q->where('id', '!=', $this->idRegistroEditar);
+            })
+            ->whereHas('recetaManual', function ($q) use ($nroLimpio, $soloDigitos) {
+                $q->where(function ($sub) use ($nroLimpio, $soloDigitos) {
+                    $sub->whereRaw('LOWER(TRIM(numero_receta::text)) = LOWER(?)', [$nroLimpio]);
+                    if ($soloDigitos !== null && $soloDigitos !== '') {
+                        $sub->orWhereRaw("LTRIM(TRIM(numero_receta::text), '0') = ?", [$soloDigitos]);
+                    }
+                });
+            })
+            ->exists();
     }
 
+   // Agregar medicamento en modo manual
+    public function agregarInyeccionManual()
+    {
+        $this->numeroRecetaManual = substr(ltrim(preg_replace('/[^0-9]/', '', (string) $this->numeroRecetaManual), '0'), 0, 10);
+
+        try {
+            $this->validate([
+                'idPersona'             => 'required|integer',
+                'idEspecialista'        => 'required|integer',
+                'numeroRecetaManual'    => ['required', 'regex:/^[1-9][0-9]*$/'],
+                'fechaEmisionManual'    => 'required|date',
+                'idMedicamentoManual'   => 'required|integer',
+                'idViaParenteralManual' => 'required|integer',
+                'cantidadManual'        => ['required', 'integer', 'min:1', 'regex:/^[1-9][0-9]*$/'],
+            ], [
+                'idPersona.required'             => 'Debe buscar y seleccionar un paciente primero.',
+                'idEspecialista.required'        => 'Debe seleccionar el médico solicitante.',
+                'numeroRecetaManual.required'    => 'El número de receta es obligatorio.',
+                'numeroRecetaManual.regex'       => 'El número de receta debe ser un número entero positivo sin ceros adelante ni signos.',
+                'fechaEmisionManual.required'    => 'La fecha de emisión es obligatoria.',
+                'idMedicamentoManual.required'   => 'Seleccione un medicamento inyectable de la lista.',
+                'idViaParenteralManual.required' => 'Seleccione una vía parenteral.',
+                'cantidadManual.required'        => 'La cantidad debe ser al menos 1.',
+                'cantidadManual.regex'           => 'La cantidad debe ser un número entero positivo sin ceros adelante ni signos.',
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->dispatch('alertaError', mensaje: collect($e->errors())->first()[0]);
+            throw $e; 
+        }
+
+        $nroManualLimpio = trim((string) $this->numeroRecetaManual);
+        if ($this->existeRecetaManualActiva($nroManualLimpio)) {
+            $mensajeDup = "La receta manual N° {$nroManualLimpio} ya fue registrada anteriormente.";
+            $this->addError('numeroRecetaManual', $mensajeDup);
+            $this->dispatch('alertaError', mensaje: $mensajeDup);
+            return;
+        }
+
+        $med = Medicamento::find($this->idMedicamentoManual);
+        $via = ViaParenteral::find($this->idViaParenteralManual);
+
+        $this->inyeccionesIngresados[] = [
+            'id_receta'             => null,
+            'nro_receta'            => $this->numeroRecetaManual, // Ahora toma el número ingresado
+            'id_medicamento'        => $this->idMedicamentoManual,
+            'codigo_medicamento'    => $med ? $med->codigo_medicamento : '', 
+            'medicamento_nombre'    => $med ? $med->nombre : 'Inyectable',
+            'concentracion'         => $med ? ($med->concentracion ?? '') : '',
+            'id_via_parenteral'     => $this->idViaParenteralManual,
+            'via_parenteral_nombre' => $via ? $via->nombre : 'General',
+            'es_manual'             => true,
+            'cantidad'              => $this->cantidadManual,
+        ];
+
+        // Reset solo de los campos de la inyección para poder seguir agregando medicamentos a la misma receta
+        $this->limpiarMedicamentoInyectable(); 
+        $this->cantidadManual = null;          
+        $this->idViaParenteralManual = null;
+
+        $this->dispatch('alertaExito', mensaje: 'Medicamento agregado a la lista.');
+    }
       // Quitar inyección de la lista temporal
     public function quitarInyeccion(int $index)
     {
         if (isset($this->inyeccionesIngresados[$index])) {
             $eliminado = $this->inyeccionesIngresados[$index];
 
-            // 🟢 Si provenía de la receta del sistema activa, se restaura en la tabla superior
+            // Si provenía de la receta del sistema activa, se restaura en la tabla superior
             if (!empty($eliminado['item_receta_original']) && $eliminado['nro_receta'] == $this->nroRecetaBusqueda) {
                 $this->medicamentosRecetaSistema[] = $eliminado['item_receta_original'];
             }
@@ -657,6 +1288,7 @@ class InyectablesRegister extends Component
 
         // Cerrar el modal automáticamente
         $this->modalBuscarPaciente = false;
+        $this->dispatch('cerrarModalPersonasLista');
     }
    
 
@@ -685,5 +1317,55 @@ class InyectablesRegister extends Component
     public function cancelar()
     {
         return redirect()->route('enfermeria.inyectables.index')->with('evento', 'InyeccionCancelada');
+    }
+    /**
+     * Reglas de validación de Livewire
+     */
+    public function rules()
+    {
+        $rules = [];
+
+        if ($this->tipoReceta === 'MANUAL') {
+            // Reglas cuando se llena el formulario manual
+            $rules = [
+                'idPersona'             => 'required|integer',
+                'idEspecialista'        => 'required|integer',
+                'numeroRecetaManual'    => 'nullable|string|max:50',
+                'fechaEmisionManual'    => 'required|date',
+                
+                // Reglas temporales al hacer click en "Agregar" medicamento manual
+                'idMedicamentoManual'   => 'required|integer',
+                'cantidadManual'        => 'required|integer|min:1',
+                'idViaParenteralManual' => 'required|integer',
+            ];
+        } else {
+            // Reglas para el modo sistema
+            $rules = [
+                'nroRecetaBusqueda' => 'required|integer',
+                'idPersona'         => 'required|integer', // Garantizar que se encontró el paciente
+            ];
+        }
+
+        // Regla general antes de guardar a la BD
+        $rules['inyeccionesIngresados'] = 'required|array|min:1';
+
+        return $rules;
+    }
+
+    /**
+     * Mensajes personalizados para los errores
+     */
+    public function messages()
+    {
+        return [
+            'idPersona.required'             => 'Debe seleccionar un paciente.',
+            'idEspecialista.required'        => 'Debe seleccionar un médico especialista.',
+            'fechaEmisionManual.required'    => 'La fecha de emisión es obligatoria.',
+            'idMedicamentoManual.required'   => 'Seleccione un medicamento inyectable.',
+            'cantidadManual.required'        => 'La cantidad es obligatoria y mayor a 0.',
+            'idViaParenteralManual.required' => 'Debe especificar la vía parenteral.',
+            'inyeccionesIngresados.required' => 'Debe agregar al menos un medicamento a la lista antes de guardar.',
+            'nroRecetaBusqueda.required'     => 'Ingrese un número de receta válido.',
+        ];
     }
 }

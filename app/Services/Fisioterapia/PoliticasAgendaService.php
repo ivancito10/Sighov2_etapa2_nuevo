@@ -42,11 +42,34 @@ class PoliticasAgendaService
         return PoliticaAgenda::findOrFail($id);
     }
 
-    public function guardar(array $entrada, ?int $id = null): PoliticaAgenda
+    public function siguienteCodigo(): string
+    {
+        Gate::authorize('fisioterapia.politicasagenda.gestionar');
+        $ultimo = 0;
+        // Incluye políticas inactivas: sus códigos no se reutilizan.
+        foreach (PoliticaAgenda::query()->select('codigo_version')->cursor() as $politica) {
+            if (preg_match('/^POL-([0-9]+)$/i', trim($politica->codigo_version ?? ''), $partes)) {
+                $numero = ltrim($partes[1], '0');
+                if (strlen($numero) > 18) {
+                    throw ValidationException::withMessages(['codigo_version' => 'El consecutivo de políticas supera el rango admitido.']);
+                }
+                $ultimo = max($ultimo, (int) $numero);
+            }
+        }
+        return 'POL-'.str_pad((string) ($ultimo + 1), 3, '0', STR_PAD_LEFT);
+    }
+
+    public function validarEdicion(PoliticaAgenda $registro): void
+    {
+        if ($registro->estado !== true) {
+            throw ValidationException::withMessages(['codigo_version' => 'La política de agenda está dada de baja y no puede editarse.']);
+        }
+    }
+
+    public function validarFormulario(array $entrada): array
     {
         Gate::authorize('fisioterapia.politicasagenda.gestionar');
         $datos = Validator::make($entrada, [
-            'codigo_version' => ['required', 'string', 'max:50'],
             'cupos_normales' => ['required', 'integer', 'max:100'],
             'cupos_especiales' => ['required', 'integer', 'max:100'],
             'max_sesiones_normales' => ['required', 'integer', 'max:100'],
@@ -55,16 +78,31 @@ class PoliticasAgendaService
             'max' => 'El campo :attribute no debe superar :max caracteres.',
         ])->validate();
         $datos = array_map(fn ($valor) => is_string($valor) ? trim($valor) : $valor, $datos);
-        foreach (['codigo_version', 'cupos_normales', 'cupos_especiales', 'max_sesiones_normales'] as $campo) {
+        foreach (['cupos_normales', 'cupos_especiales', 'max_sesiones_normales'] as $campo) {
             if ($datos[$campo] === '') {
                 throw ValidationException::withMessages([$campo => 'Este campo es obligatorio.']);
             }
         }
-        $datos['codigo_version'] = mb_strtoupper($datos['codigo_version']);
         // $datos['grupo'] = ($datos['grupo'] ?? '') === '' ? null : $datos['grupo'];
 
+        return $datos;
+    }
+
+    public function guardar(array $entrada, ?int $id = null): PoliticaAgenda
+    {
+        $datos = $this->validarFormulario($entrada);
+
         return DB::connection('pgsql')->transaction(function () use ($datos, $id) {
+            if ($id === null) {
+                // Serializa las altas, incluso cuando todavía no existe ninguna política.
+                DB::connection('pgsql')->statement('LOCK TABLE fisioterapia.politicas_agenda IN SHARE ROW EXCLUSIVE MODE');
+                $datos['codigo_version'] = $this->siguienteCodigo();
+            }
             $politicaagenda = $id === null ? new PoliticaAgenda() : PoliticaAgenda::lockForUpdate()->findOrFail($id);
+            if ($id !== null) {
+                $this->validarEdicion($politicaagenda);
+                $datos['codigo_version'] = $politicaagenda->codigo_version;
+            }
             $duplicada = PoliticaAgenda::whereRaw('LOWER(codigo_version) = ?', [mb_strtolower($datos['codigo_version'])])
                 ->when($id !== null, fn ($q) => $q->where('id', '<>', $id))->exists();
             if ($duplicada) {

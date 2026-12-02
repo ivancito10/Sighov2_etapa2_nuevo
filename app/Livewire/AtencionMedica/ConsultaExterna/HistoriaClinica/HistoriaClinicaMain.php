@@ -58,6 +58,8 @@ class HistoriaClinicaMain extends Component
 
     public function mount($datos_agenda = [])
     {
+
+       
         $especialidadService = new EspecialidadService();
         $this->listaEspecialistas = $especialidadService->obtenerEspecialistas();
         //dd($this->listaEspecialistas);

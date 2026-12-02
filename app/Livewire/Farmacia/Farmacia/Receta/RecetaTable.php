@@ -68,58 +68,69 @@ final class RecetaTable extends PowerGridComponent
 
     public function columns(): array
     {
+        $headerStyle = 'font-size: 15px; background-color: #2471a3; color: white;';
+        $headerClass = 'text-center';
+        $bodyClass   = 'text-center';
+
         return [
             Column::make('#', 'id')
                 ->index()
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
-                ->searchable(),
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass),
 
-            Column::make('CLAVE', 'clave_unica')
+            Column::make('CÓD. MEDICAMENTO', 'codigo_medicamento')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass)
                 ->searchable()
-                ->headerAttribute('hidden')
-                ->bodyAttribute('hidden'),
+                ->sortable(),
 
-            Column::make('NRO. RECETA', 'nro_receta')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
+            Column::make('DESCRIPCIÓN', 'descripcion')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute('text-left') // Descripción alineada a la izquierda para mejor lectura
+                ->searchable()
+                ->sortable(),
+
+            Column::make('FORMA FARMACÉUTICA', 'forma_farmaceutica')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass),
+
+            Column::make('FECHA INGRESO', 'fecha_ingreso_formatted', 'fecha_ingreso')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass)
+                ->sortable(),
+
+            Column::make('MODALIDAD COMPRA', 'modalidad_compra')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass),
+
+            Column::make('N° INGRESO', 'numero_ingreso')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass)
+                ->searchable()
+                ->sortable(),
+
+            Column::make('PROVEEDOR', 'proveedor')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute('text-left')
                 ->searchable(),
 
-            Column::make('FECHA ENTREGA', 'fecha_entrega_formatted', 'fecha_entrega')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
-                ->searchable(),
+            Column::make('CANTIDAD', 'cantidad')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute('text-right'),
 
-            Column::make('FECHA TRANSCRIPCION', 'fecha_transcripcion_formatted', 'fecha_transcripcion')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
-                ->searchable(),
+            Column::make('P. UNITARIO', 'precio_unitario')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute('text-right'),
 
-            Column::make('ESPECIALISTA', 'id_especialista')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
-                ->searchable(),
+            Column::make('P. TOTAL', 'precio_total')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute('text-right')
+                ->sortable(),
 
-            Column::make('ASEGURADO', 'id_persona')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
+            Column::make('CUENTA CONTABLE', 'cuenta_contable')
+                ->headerAttribute($headerClass, $headerStyle)
+                ->bodyAttribute($bodyClass)
                 ->searchable(),
-
-            Column::make('MATRICULA ASEGURADO', 'id_persona')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
-                ->sortable()
-                ->searchable(),
-
-            Column::action('OPCIONES')
-                ->headerAttribute('text-center', 'font-size:15px; background-color:#2471a3 ; color:white;')
-                ->bodyAttribute('text-center')
         ];
     }
 

@@ -23,6 +23,12 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerPolicies();
+        Gate::define('fisioterapia.acceder', fn ($user) => $user->hasAnyRole(['Encargado de Fisioterapia', 'Fisioterapeuta']));
+        Gate::define('fisioterapia.ordenes.ver', fn ($user) => $user->hasRole('Encargado de Fisioterapia'));
+        Gate::define('fisioterapia.administrar', fn ($user) => $user->hasRole('Encargado de Fisioterapia'));
+        Gate::define('fisioterapia.tecnicas.ver', fn ($user) => $user->hasAnyRole(['Encargado de Fisioterapia', 'Fisioterapeuta']));
+        Gate::define('fisioterapia.tecnicas.gestionar', fn ($user) => $user->hasRole('Encargado de Fisioterapia'));
+
         Gate::before(function ($user, $ability) {
             return $user->hasRole('Super Admin') ? true : null;
         });

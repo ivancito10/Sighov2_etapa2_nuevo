@@ -33,3 +33,9 @@ Route::get('fisioterapia/atencion/index', function () {
 // Route::get('fisioterapia/index', function () {
 //     return view('Fisioterapia.index');
 // })->name('fisioterapia.index');
+Route::view('fisioterapia/administracion/fisioterapeutas/registrar-fisioterapeuta', 'Fisioterapia.Administracion.Fisioterapeutas.registrar')
+    ->name('fisioterapia.administracion.fisioterapeutas.registrar')->middleware(['auth', 'verified', 'can:fisioterapia.administrar']);
+
+Route::get('fisioterapia/administracion/fisioterapeutas/credenciales/{folio}', \App\Http\Controllers\Fisioterapia\CredencialesFisioterapeutaController::class)
+    ->whereUuid('folio')->middleware(['auth', 'verified', 'can:fisioterapia.administrar', 'signed'])
+    ->name('fisioterapia.credenciales');

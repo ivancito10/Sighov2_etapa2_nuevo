@@ -69,10 +69,10 @@ final class PoliticasAgendaTable extends PowerGridComponent
         ];
     }
 
-    public function filters(): array
-    {
-        return [Filter::boolean('estado_formatted', 'estado')->label('Activas', 'Inactivas')];
-    }
+    // public function filters(): array
+    // {
+    //     return [Filter::boolean('estado_formatted', 'estado')->label('Activas', 'Inactivas')];
+    // }
 
     public function actions(PoliticaAgenda $row): array
     {
@@ -83,10 +83,12 @@ final class PoliticasAgendaTable extends PowerGridComponent
                     ->tooltip('VER POLÍTICA AGENDA')
                     ->dispatchTo($target, 'fisioterapia:ver-politicaagenda', ['id' => $row->id])];
         if (Gate::allows('fisioterapia.politicasagenda.gestionar')) {
-            $buttons[] = Button::add('editar')->slot($icon('editar'))
-                    ->class('btn btn-orange')
-                    ->tooltip('EDITAR POLÍTICA AGENDA')
-                    ->dispatchTo($target, 'fisioterapia:editar-politicaagenda', ['id' => $row->id]);
+            if ($row->estado === true) {
+                $buttons[] = Button::add('editar')->slot($icon('editar'))
+                        ->class('btn btn-orange')
+                        ->tooltip('EDITAR POLÍTICA AGENDA')
+                        ->dispatchTo($target, 'fisioterapia:editar-politicaagenda', ['id' => $row->id]);
+            }
             $buttons[] = Button::add('estado')->slot($icon($row->estado ? 'deshabilitar' : 'habilitar'))
                     ->class($row->estado ? 'btn btn-red' : 'btn btn-green')
                     ->tooltip($row->estado ? 'DAR DE BAJA POLÍTICA AGENDA' : 'REACTIVAR POLÍTICA AGENDA')

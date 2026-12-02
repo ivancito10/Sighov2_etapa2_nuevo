@@ -63,10 +63,10 @@ final class TecnicasTable extends PowerGridComponent
         ];
     }
 
-    public function filters(): array
-    {
-        return [Filter::boolean('estado_formatted', 'estado')->label('Activas', 'Inactivas')];
-    }
+    // public function filters(): array
+    // {
+    //     return [Filter::boolean('estado_formatted', 'estado')->label('Activas', 'Inactivas')];
+    // }
 
     public function actions(Tecnica $row): array
     {
@@ -77,10 +77,12 @@ final class TecnicasTable extends PowerGridComponent
                     ->tooltip('VER TÉCNICA')
                     ->dispatchTo($target, 'fisioterapia:ver-tecnica', ['id' => $row->id])];
         if (Gate::allows('fisioterapia.tecnicas.gestionar')) {
-            $buttons[] = Button::add('editar')->slot($icon('editar'))
-                    ->class('btn btn-orange')
-                    ->tooltip('EDITAR TÉCNICA')
-                    ->dispatchTo($target, 'fisioterapia:editar-tecnica', ['id' => $row->id]);
+            if ($row->estado === true) {
+                $buttons[] = Button::add('editar')->slot($icon('editar'))
+                        ->class('btn btn-orange')
+                        ->tooltip('EDITAR TÉCNICA')
+                        ->dispatchTo($target, 'fisioterapia:editar-tecnica', ['id' => $row->id]);
+            }
             $buttons[] = Button::add('estado')->slot($icon($row->estado ? 'deshabilitar' : 'habilitar'))
                     ->class($row->estado ? 'btn btn-red' : 'btn btn-green')
                     ->tooltip($row->estado ? 'DAR DE BAJA TÉCNICA' : 'REACTIVAR TÉCNICA')

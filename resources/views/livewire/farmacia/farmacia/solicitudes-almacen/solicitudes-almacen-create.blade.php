@@ -313,6 +313,17 @@
             }
         }).then((result) => {
             if (result.isConfirmed) {
+
+                Swal.fire({
+                    title: 'Generando solicitud...',
+                    text: 'Por favor espere, esto puede tomar unos segundos.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+                
                 Livewire.dispatch('crearSolicitud');
             } else {
                 Swal.fire({

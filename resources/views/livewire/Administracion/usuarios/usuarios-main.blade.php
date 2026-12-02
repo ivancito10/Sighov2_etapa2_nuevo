@@ -2,8 +2,8 @@
     <div class="input-group pr-4" style="justify-content: space-between">
         <h4 style="color: black">ADMINISTRACIÓN - <b>LISTA DE USUARIOS</b></h4>
         @can('admin.registro_usuario')
-            <!--BOTON PARA AGREGAR NUEVO USUARIO-->
-            <x-agregar-button wire:click="redirectToForm" title="REGISTRAR USUARIO">
+            <!--BOTON PARA AGREGAR NUEVO ESPECIALISTA-->
+            <x-agregar-button wire:click="redirectToForm" title="REGISTRAR ESPECIALISTA">
                 REGISTRAR</x-agregar-button>
         @endcan
     </div>

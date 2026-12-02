@@ -1,8 +1,8 @@
-@props(['id', 'labelledby', 'title'])
+@props(['id', 'labelledby', 'title', 'size' => '', 'closeLabel' => 'CANCELAR'])
 
-<div class="modal fade" {{ $id ? "id=$id" : '' }} tabindex="-1" aria-labelledby="{{ $labelledby }}" aria-hidden="true"
+<div {{ $attributes }} class="modal fade" {{ $id ? "id=$id" : '' }} tabindex="-1" aria-labelledby="{{ $labelledby }}" aria-hidden="true"
     data-backdrop="static" data-keyboard="false">
-    <div class="modal-dialog">
+    <div class="modal-dialog {{ $size }}">
         <div class="modal-content p-0 m-0  border shadow "
             style="background-color: #ffffff; border-radius: 1rem; border: 1px solid #dee2e6; box-shadow: 0 10px 25px rgba(0, 97, 136, 0.2);">
             <div class="modal-header"  style="background-color: #eaeded; border-bottom: 1px solid white; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
@@ -28,7 +28,7 @@
                 </div>
             </div>
             <div class="modal-footer pt-0"  style="background-color: white; border-top: none !important; border-bottom-left-radius: 1rem; border-bottom-right-radius: 1rem;">
-                <x-cancel-button data-dismiss="modal">CANCELAR</x-cancel-button>
+                <x-cancel-button data-dismiss="modal">{{ $closeLabel }}</x-cancel-button>
             </div>
         </div>
     </div>

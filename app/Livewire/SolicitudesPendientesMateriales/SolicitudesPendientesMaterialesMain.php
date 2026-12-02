@@ -86,10 +86,10 @@ class SolicitudesPendientesMaterialesMain extends Component
         if ($solicitud->id_usuario_aprueba) {
             $this->fueAprobado = true;
             $this->usuarioAprueba = $solicitud->usuarioApruebaSolicitud->name;
-            // dd($solicitud->usuarioApruebaSolicitud->id_persona," este es el que aprueba dice");
+            //dd($solicitud->usuarioApruebaSolicitud->id_persona," este es el que aprueba dice");
             $datos_aprobante = $this->obtenerDatosPersona($solicitud->usuarioApruebaSolicitud->id_persona);
-            $this->cargoAprobado = $datos_aprobante['cargo_personal_ssu']['nombre'];
-            $this->unidadAprobado = $datos_aprobante['cargo_personal_ssu']['unidad_organizacional']['nombre'];
+            $this->cargoAprobado = $datos_aprobante['cargo_personal_ssu']['nombre'] ?? '';
+            $this->unidadAprobado = $datos_aprobante['cargo_personal_ssu']['unidad_organizacional']['nombre'] ?? '';
 
             // dd($datos_aprobante['cargo_personal_ssu']['nombre'], $datos_aprobante['cargo_personal_ssu']['unidad_organizacional']['nombre']);
         } else {

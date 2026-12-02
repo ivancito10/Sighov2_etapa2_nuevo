@@ -12,7 +12,7 @@
             esta sección.</b></em></p>
 @endcan
 <script>
-        document.addEventListener('DOMContentLoaded', function() {
+         document.addEventListener('DOMContentLoaded', function() {
             @if(session('evento'))
                 let evento = "{{ session('evento') }}";
                 if (evento === 'UsuarioCreado') {

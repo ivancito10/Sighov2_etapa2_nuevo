@@ -60,6 +60,9 @@ class TecnicasMain extends Component
     private function cargar(int $id, bool $soloLectura): void
     {
         $tecnica = app(TecnicasService::class)->obtener($id);
+        if (!$soloLectura) {
+            app(TecnicasService::class)->validarEdicion($tecnica);
+        }
         $this->cerrar();
         $this->idTecnica = $tecnica->id;
         $this->codigo = $tecnica->codigo ?? '';
@@ -75,6 +78,16 @@ class TecnicasMain extends Component
     {
         Gate::authorize('fisioterapia.tecnicas.gestionar');
         abort_unless($this->formularioAbierto && !$this->soloLectura, 403);
+        $this->resetValidation();
+        if ($this->idTecnica !== null) {
+            $servicio = app(TecnicasService::class);
+            $servicio->validarEdicion($servicio->obtener($this->idTecnica));
+        }
+        app(TecnicasService::class)->validarFormulario([
+            'codigo' => $this->codigo,
+            'nombre' => $this->nombre,
+            'grupo' => $this->grupo,
+        ]);
         $this->dispatch('fisioterapia:confirmar-guardar-tecnica', editando: $this->idTecnica !== null);
     }
 

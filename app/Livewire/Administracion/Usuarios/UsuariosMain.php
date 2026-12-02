@@ -32,7 +32,7 @@ class UsuariosMain extends Component
     {
         return view('livewire.Administracion.usuarios.usuarios-main');
     }
-    //  PARA REDIRECCIONAR LO DEL USUARIO 
+//  PARA REDIRECCIONAR LO DEL USUARIO 
     public function redirectToForm()
     { 
         return redirect()->route('administracion.usuarios.create');

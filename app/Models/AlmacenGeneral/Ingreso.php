@@ -42,6 +42,13 @@ class Ingreso extends Model
         'id_user_updated',
     ];
 
+    //RELACION CON LA TABLA INGRESO MATERIAL
+
+    public function ingresoMaterialIngreso()
+    {
+        return $this->hasMany(IngresoMaterial::class, 'id_ingreso', 'id');
+    }
+
     //RELACION CON LA TABLA INSTITUCION EXTERNA
 
     public function institucionExternaIngreso(){

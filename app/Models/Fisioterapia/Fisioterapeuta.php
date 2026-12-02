@@ -19,5 +19,5 @@ use App\Models\Plataforma\Especialista;
 
 class Fisioterapeuta extends Authenticatable
 {
-
+    
 }

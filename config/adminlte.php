@@ -368,47 +368,47 @@ return [
                     'submenu' => [
                         [
                             'text' => 'Recetas',
-                            'icon' => 'nav-icon fas fa-file-alt text-default',
+                            'icon' => 'nav-icon fas fa-tablets text-lime ml-2',
                             'url' => 'farmacia/farmacia/receta/index',
                             'can' => 'menu.recetas_medicas',
 
                         ],
                         [
                             'text' => 'Solicitud',
-                            'icon' => 'nav-icon fas fa-file-alt text-default',
+                            'icon' => 'nav-icon fas fa-file-medical text-lime ml-2',
                             'url' => 'farmacia/solicitudes/almacen/index',
                             'can' => 'menu.solicitudes_a_almacen_farmacia',
 
                         ],
                         [
                             'text' => 'Solicitudes de Unidades',
-                            'icon' => 'nav-icon fas fa-clipboard-check text-default',
+                            'icon' => 'nav-icon fas fa-dolly text-lime ml-2',
                             'url' => 'farmacia/solicitudes/index',
                             'can' => 'menu.farmacia_solicitudes_pendientes_unidades',
                         ],
                         [
                             'text' => 'Cierre de Gestión',
-                            'icon' => 'nav-icon fas fa-clipboard-check text-default',
+                            'icon' => 'nav-icon fas fa-calendar-check text-lime ml-2',
                             'url' => 'farmacia/farmacia/cierre-gestion/index',
                             'can' => 'menu.farmacia_cierre_gestion',
                         ],
                         /* [
                             'text' => 'Bind Card',
                             'url' => 'farmacia/farmacia/bind-card/index',
-                            'icon' => 'nav-icon fas fa-chart-bar text-default',
+                            'icon' => 'nav-icon fas fa-chart-bar text-lime ml-2',
                             'can' => 'menu.solicitud_almacen',
                         ], */
                         [
                             'text' => 'Stock',
                             'url' => 'farmacia/farmacia/stock/index',
-                            'icon' => 'nav-icon fas fa-boxes text-default',
+                            'icon' => 'nav-icon fas fa-boxes text-lime ml-2',
                             'can' => 'menu.stock_farmacia',
                         ],
 
                         [
                             'text' => 'Reingresos',
                             'url' => 'farmacia/farmacia/reingresos/index',
-                            'icon' => 'nav-icon fas fa-exchange-alt text-default',
+                            'icon' => 'nav-icon fas fa-exchange-alt text-lime ml-2',
                             'can' => 'menu.solicitud_almacen',
                         ],
 
@@ -421,42 +421,42 @@ return [
                     'submenu' => [
                         [
                             'text' => 'Medicamentos',
-                            'icon' => 'nav-icon fas fa-prescription-bottle text-default ml-3',
+                            'icon' => 'nav-icon fas fa-prescription-bottle text-olive ml-2',
                             'url' => 'almacen_farmacia/medicamentos/index',
                             'can' => 'menu.medicamentos',
 
                         ],
                         [
                             'text' => 'Proveedores',
-                            'icon' => 'nav-icon fas fa-truck text-default ml-3',
+                            'icon' => 'nav-icon fas fa-truck text-olive ml-2',
                             'url' => 'almacen_farmacia/proveedores/index',
                             'can' => 'menu.proveedores',
 
                         ],
                         [
                             'text' => 'Ingresos',
-                            'icon' => 'nav-icon fas fa-dolly-flatbed text-default ml-3',
+                            'icon' => 'nav-icon fas fa-dolly-flatbed text-olive ml-2',
                             'url' => 'almacen_farmacia/ingresos/index',
                             'can' => 'menu.ingresos',
 
                         ],
                         [
                             'text' => 'Solicitudes de Unidades',
-                            'icon' => 'nav-icon fas fa-clock text-default ml-3',
+                            'icon' => 'nav-icon fas fa-clock text-olive ml-2',
                             'url' => 'almacen_farmacia/solicitudes/index',
                             'can' => 'menu.almacen_farmacia_solicitudes_pendientes_unidades',
 
                         ],
                         [
                             'text' => 'Solicitudes de Farmacia',
-                            'icon' => 'nav-icon fas fa-notes-medical text-default ml-3',
+                            'icon' => 'nav-icon fas fa-notes-medical text-olive ml-2',
                             'url' => 'almacen_farmacia/solicitudes/farmacia/index',
                             'can' => 'menu.almacen_farmacia_solicitudes_pendientes_farmacia',
 
                         ],
                         [
                             'text' => 'Cierre de Gestión',
-                            'icon' => 'nav-icon fas fa-clipboard-check text-default ml-3',
+                            'icon' => 'nav-icon fas fa-clipboard-check text-olive ml-2',
                             'url' => 'almacen_farmacia/farmacia/cierre-gestion/index',
                             'can' => 'menu.almacen_farmacia_cierre_gestion',
 
@@ -464,19 +464,19 @@ return [
                         /*  [
                             'text' => 'Bind Card',
                             'url' => 'almacen_farmacia/bind-card/index',
-                            'icon' => 'nav-icon fas fa-chart-bar text-default ml-3',
+                            'icon' => 'nav-icon fas fa-chart-bar text-olive ml-2',
                         ], */
                         [
                             'text' => 'Stock',
                             'url' => 'almacen_farmacia/stock/index',
-                            'icon' => 'nav-icon fas fa-boxes text-default ml-3',
+                            'icon' => 'nav-icon fas fa-boxes text-olive ml-2',
                             'can' => 'menu.almacen_farmacia_stock',
 
                         ],
                         [
                             'text' => 'Reingresos',
                             'url' => 'farmacia/almacenfarmacia/reingresos/index',
-                            'icon' => 'nav-icon fas fa-exchange-alt text-default ml-3',
+                            'icon' => 'nav-icon fas fa-exchange-alt text-olive ml-2',
                             'can' => 'menu.ingresos',
                         ],
 
@@ -580,6 +580,59 @@ return [
             ],
         ],
         [
+            'text' => 'Atención Médica',
+            'url' => '',
+            'icon' => 'fas fa-fw fa-hospital-user text-warning',
+            'submenu' => [
+                [
+                    'text' => 'Consulta Externa',
+                    'url' => 'atencion_medica/consulta_externa/index',
+                    'icon' => 'nav-icon fas fa-user-md text-success ml-2',
+                    'icon' => 'nav-icon fas fa-user-md text-success ml-2',
+                    'can' => 'menu.consulta_externa',
+                ],
+                [
+                    'text' => 'Epidemiología',
+                    'url' => 'atencion_medica/epidemiologia/index',
+                    'icon' => 'nav-icon fas fa-virus text-red ml-2',
+                    'icon' => 'nav-icon fas fa-virus text-red ml-2',
+                    'can' => 'menu.epidemiologia',
+                ],
+                [
+                    'text' => 'Otras Consultas',
+                    'url' => 'atencion_medica/otras_consultas/index',
+                    'icon' => 'nav-icon fas fa-hospital text-default ml-2',
+                    'icon' => 'nav-icon fas fa-hospital text-default ml-2',
+                    'can' => 'menu.otras_consultas',
+                ],
+                [
+                    'text' => 'Bajas Médicas',
+                    'url' => 'atencion_medica/bajas_medicas/index',
+                    'icon' => 'nav-icon fas fa-file-medical text-default ml-2',
+                    'icon' => 'nav-icon fas fa-file-medical text-default ml-2',
+                    'can' => 'menu.bajas_medicas',
+
+                ],
+                [
+                    'text' => 'Variables',
+                    'url' => 'atencion_medica/variables/index',
+                    'icon' => 'nav-icon fas fa-puzzle-piece text-default ml-2',
+                    'icon' => 'nav-icon fas fa-puzzle-piece text-default ml-2',
+                    //'can' => 'menu.variables',
+                    'can' => 'super-admin-only',
+                ],
+                [
+                    'text' => 'Especialidad - Variable',
+                    'url' => 'atencion_medica/especialidad_variables/index',
+                    'icon' => 'nav-icon fas fa-sliders-h text-default ml-2',
+                    'icon' => 'nav-icon fas fa-sliders-h text-default ml-2',
+                    'can' => 'menu.variables_especialidades',
+
+                ],
+
+            ],
+        ],
+        [
             'text' => 'Imagenología',
             'icon' => 'nav-icon fas fa-image text-blue',
             'url' => '',
@@ -602,35 +655,35 @@ return [
             'submenu' => [
                 [
                     'text' => 'Materiales',
-                    'icon' => 'nav-icon fas fa-boxes text-default ml-3',
+                    'icon' => 'nav-icon fas fa-boxes text-teal ml-3',
                     'url' => 'almacen_general/materiales/index',
                     'can' => 'menu.materiales_almacen_general',
 
                 ],
                 [
                     'text' => 'Proveedores',
-                    'icon' => 'nav-icon fas fa-truck text-default ml-3',
+                    'icon' => 'nav-icon fas fa-truck text-teal ml-3',
                     'url' => 'almacen_general/proveedores/index',
                     'can' => 'menu.proveedores_almacen_general',
 
                 ],
                 [
                     'text' => 'Ingresos',
-                    'icon' => 'nav-icon fas fa-dolly-flatbed text-default ml-3',
+                    'icon' => 'nav-icon fas fa-dolly-flatbed text-teal ml-3',
                     'url' => 'almacen_general/ingresos/index',
                     'can' => 'menu.ingresos_almacen_general',
 
                 ],
                 [
                     'text' => 'Solicitudes',
-                    'icon' => 'nav-icon fas fa-clock text-default ml-3',
+                    'icon' => 'nav-icon fas fa-clock text-teal ml-3',
                     'url' => 'almacen_general/solicitudes_unidades/index',
                     'can' => 'menu.solicitudes_almacen_general',
 
                 ],
                 [
                     'text' => 'Cierre de Gestión',
-                    'icon' => 'nav-icon fas fa-clipboard-check text-default ml-3',
+                    'icon' => 'nav-icon fas fa-clipboard-check text-teal ml-3',
                     'url' => 'almacen_general/cierre_gestion/index',
                     'can' => 'menu.cierre_gestion_almacen_general',
 
@@ -638,21 +691,21 @@ return [
                 /*[
                     'text' => 'Bind Card',
                     'url' => 'almacen_general/bin_card/index',
-                    'icon' => 'nav-icon fas fa-file-invoice text-default ml-3',
+                    'icon' => 'nav-icon fas fa-file-invoice text-teal ml-3',
                     'can' => 'menu.almacen_general',
 
                 ],*/
                 [
                     'text' => 'Stock',
                     'url' => 'almacen_general/stock/index',
-                    'icon' => 'nav-icon fas fa-boxes text-default ml-3',
+                    'icon' => 'nav-icon fas fa-boxes text-teal ml-3',
                     'can' => 'menu.stock_almacen_general',
 
                 ],
                 [
                     'text' => 'Reingresos',
                     'url' => 'almacen_general/reingresos/index',
-                    'icon' => 'nav-icon fas fa-exchange-alt text-default ml-3',
+                    'icon' => 'nav-icon fas fa-exchange-alt text-teal ml-3',
                     'can' => 'menu.reingresos_almacen_general',
                 ],
                 [
@@ -662,12 +715,12 @@ return [
                     'can' => 'menu.solicitudes_materiales_almacen_general', //'menu.solicitudes_unidades_almacen',
                 ],
                 //SOLAMENTE PARA EL REGISTRO DE SOLICITUDES RÁPIDAS, LUEGO SE COMENTARÁ Y SE OLVIDARÁ
-                [
+                /*[
                     'text' => 'Solicitud de Unidades - Registro Directo',
                     'icon' => 'nav-icon fas fa-clock text-danger',
                     'url' => 'solicitud_materiales_directa/index',
                     'can' => 'menu.materiales_almacen_general',
-                ],
+                ],*/
                 //FIN DE DICHO MENU
                 [
                     'text' => 'Solicitudes - Almacen General',
@@ -699,7 +752,7 @@ return [
                 [
                     'text' => 'Registrar',
                     'url' => 'rayos_x/index',
-                    'icon' => 'fa fa-indent text-default ml-3',
+                    'icon' => 'fa fa-plus text-default ml-3',
                     'can' => 'menu.placas_imagenologia',
 
                 ],
@@ -760,6 +813,13 @@ return [
 
             ],
         ],
+        [
+            'text' => 'Reportes',
+            'url' => 'admin/kardex_contable/index',
+            'icon' => 'fas fa-fw fa-file-contract text-lime ui-draggable',
+            'can' => 'menu.reportes_kardex_contable',
+        ],
+
         [
             'text' => 'Fisioterapia',
             'can' => 'fisioterapia.acceder',

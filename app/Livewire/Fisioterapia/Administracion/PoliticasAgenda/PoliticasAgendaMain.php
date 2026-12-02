@@ -12,6 +12,7 @@ use Livewire\Attributes\On;
 class PoliticasAgendaMain extends Component
 {
 
+    #[Locked]
     public string $codigo_version = '';
     public ?int $cupos_normales = null;
     public ?int $cupos_especiales = null;
@@ -41,6 +42,7 @@ class PoliticasAgendaMain extends Component
     {
         Gate::authorize('fisioterapia.politicasagenda.gestionar');
         $this->cerrar();
+        $this->codigo_version = app(PoliticasAgendaService::class)->siguienteCodigo();
         $this->formularioAbierto = true;
         $this->dispatch('fisioterapia:abrir-formulario-politicaagenda');
         // $this->dispatch('fisioterapia:abrir-formulario-politicasagenda');
@@ -62,9 +64,12 @@ class PoliticasAgendaMain extends Component
     private function cargar(int $id, bool $soloLectura): void
     {
         $politicaagenda = app(PoliticasAgendaService::class)->obtener($id);
+        if (!$soloLectura) {
+            app(PoliticasAgendaService::class)->validarEdicion($politicaagenda);
+        }
         $this->cerrar();
         $this->idPoliticaAgenda = $politicaagenda->id;
-        $this->codigo_version = $politicaagenda->codigo_version ?? null;
+        $this->codigo_version = $politicaagenda->codigo_version ?? '';
         $this->cupos_normales = $politicaagenda->cupos_normales ?? null;
         $this->cupos_especiales = $politicaagenda->cupos_especiales ?? null;
         $this->max_sesiones_normales = $politicaagenda->max_sesiones_normales ?? null;
@@ -78,6 +83,17 @@ class PoliticasAgendaMain extends Component
     {
         Gate::authorize('fisioterapia.politicasagenda.gestionar');
         abort_unless($this->formularioAbierto && !$this->soloLectura, 403);
+        $this->resetValidation();
+        if ($this->idPoliticaAgenda !== null) {
+            $servicio = app(PoliticasAgendaService::class);
+            $servicio->validarEdicion($servicio->obtener($this->idPoliticaAgenda));
+        }
+        app(PoliticasAgendaService::class)->validarFormulario([
+            'codigo_version' => $this->codigo_version,
+            'cupos_normales' => $this->cupos_normales,
+            'cupos_especiales' => $this->cupos_especiales,
+            'max_sesiones_normales' => $this->max_sesiones_normales,
+        ]);
         $this->dispatch('fisioterapia:confirmar-guardar-politicaagenda', editando: $this->idPoliticaAgenda !== null);
     }
 

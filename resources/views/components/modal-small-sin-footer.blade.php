@@ -1,6 +1,6 @@
 @props(['id', 'labelledby', 'title'])
 
-<div class="modal fade " {{ $id ? "id=$id" : '' }} tabindex="-1" aria-labelledby="{{ $labelledby }}"
+<div {{ $attributes }} class="modal fade " {{ $id ? "id=$id" : '' }} tabindex="-1" aria-labelledby="{{ $labelledby }}"
     data-backdrop="static" aria-hidden="true">
     <div class="modal-dialog ">
         <div class="modal-content border-0 shadow-lg rounded-4"

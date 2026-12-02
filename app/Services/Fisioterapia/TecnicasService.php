@@ -42,7 +42,14 @@ class TecnicasService
         return Tecnica::findOrFail($id);
     }
 
-    public function guardar(array $entrada, ?int $id = null): Tecnica
+    public function validarEdicion(Tecnica $registro): void
+    {
+        if ($registro->estado !== true) {
+            throw ValidationException::withMessages(['codigo' => 'La técnica está dada de baja y no puede editarse.']);
+        }
+    }
+
+    public function validarFormulario(array $entrada): array
     {
         Gate::authorize('fisioterapia.tecnicas.gestionar');
         $datos = Validator::make($entrada, [
@@ -62,8 +69,18 @@ class TecnicasService
         $datos['codigo'] = mb_strtoupper($datos['codigo']);
         $datos['grupo'] = ($datos['grupo'] ?? '') === '' ? null : $datos['grupo'];
 
+        return $datos;
+    }
+
+    public function guardar(array $entrada, ?int $id = null): Tecnica
+    {
+        $datos = $this->validarFormulario($entrada);
+
         return DB::connection('pgsql')->transaction(function () use ($datos, $id) {
             $tecnica = $id === null ? new Tecnica() : Tecnica::lockForUpdate()->findOrFail($id);
+            if ($id !== null) {
+                $this->validarEdicion($tecnica);
+            }
             $duplicada = Tecnica::whereRaw('LOWER(codigo) = ?', [mb_strtolower($datos['codigo'])])
                 ->when($id !== null, fn ($q) => $q->where('id', '<>', $id))->exists();
             if ($duplicada) {

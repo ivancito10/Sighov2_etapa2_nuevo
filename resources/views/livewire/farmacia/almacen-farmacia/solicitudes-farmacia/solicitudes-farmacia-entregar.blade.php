@@ -277,6 +277,17 @@
             cancelButtonText: 'No, cancelar'
         }).then((result) => {
             if (result.isConfirmed) {
+
+                Swal.fire({
+                    title: 'Generando solicitud...',
+                    text: 'Por favor espere, esto puede tomar unos segundos.',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
+
                 Livewire.dispatch('registrarSolicitud');
             }
         })
@@ -286,8 +297,19 @@
         Swal.fire({
             title: "Entrega del medicamento exitosa",
             text: "La solicitud de farmacia fue entregada con exito",
-            icon: "success"
-
+            icon: "success",
+            allowOutsideClick: false,
+            allowEscapeKey: false
+        }).then(() => {
+            Swal.fire({
+                title: 'Regresando a la página principal...',
+                text: 'Por favor espere, esto puede tomar unos segundos.',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
         });
     });
 

@@ -39,8 +39,5 @@ return [
     'rembg' => [
     'url' => env('REMBG_API_URL', 'http://172.16.0.247:5000/api'),
     ],
-    // Agregar configuración del microservicio NestJS:
-    'nestjs' => [
-        'url' => env('SERVICES_NESTJS_URL', 'http://localhost:3000/api'),
-    ],
+    
 ];

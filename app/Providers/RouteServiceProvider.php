@@ -64,10 +64,10 @@ class RouteServiceProvider extends ServiceProvider
 
             Route::middleware('web')
                 ->group(base_path('routes/liquidaciones/liquidaciones.php'));
-
+            Route::middleware('web')
+                ->group(base_path('routes/kardex_contable/kardex_contable.php'));
             Route::middleware('web')
             ->group(base_path('routes/fisioterapia/fisioterapia.php'));
-
             Route::middleware('web')
                 ->group(base_path('routes/enfermeria/enfermeria.php'));
         });

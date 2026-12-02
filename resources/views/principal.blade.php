@@ -75,9 +75,6 @@
     </div> --}}
 @endsection
 
-
-
-
 @section('css')
     <link rel="stylesheet" href="{{ asset('css/botonesStyles.css') }}">
     <link rel="stylesheet" href="{{ asset('css/formulariosStyles.css') }}">

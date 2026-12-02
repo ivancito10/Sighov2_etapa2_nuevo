@@ -1,6 +1,6 @@
 <div>
     <div class=" row d-flex justify-content-between align-items-center pr-4">
-        <h4 class="mb-0" style="color:black;">ENFERMERÍA - <b> SIGNOS VITALES</b></h4>
+        <h4 class="mb-0" style="color:black;">ATENCIÓN MÉDICA - <b> ENFERMERÍA</b></h4>
     </div>
     <br>
 

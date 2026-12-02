@@ -179,6 +179,7 @@ class SolicitudInsumosRegister extends Component
                     // inicio de notificacion
                     //dd($nuevaSolicitud->id_unidad_solicita);
                     $serviceUnidad = new ObtenerDatosUnidadPorId();
+                   // dd($serviceUnidad);
                     $unidadReceptora = $serviceUnidad->obtenerDatosUnidadPorId($nuevaSolicitud->id_unidad_recepciona)['nombre'];
                     if ($unidadReceptora === 'ALMACEN DE FARMACIA') {
                         $roles = Role::whereIn('name', ['Encargado de Almacen de Farmacia', 'Auxiliar de Almacen de Farmacia'])->get();
@@ -204,7 +205,7 @@ class SolicitudInsumosRegister extends Component
                         $roles = Role::whereIn('name', ['Regente de Farmacia', 'Farmaceutica', 'Aprobacion Solicitudes Farmacia'])->get();
                         $receptores = RolUsuario::whereIn('role_id', $roles->pluck('id'))->get();
 
-                        $unidadSolicita = $serviceUnidad->obtenerDatosUnidadPorId($nuevaSolicitud->id_unidad_solicita)['nombre'];
+                        $unidadSolicita = $serviceUnidad->obtenerDatosUnidadPorId($nuevaSolicitud->id_unidad_solicita)['nombre'] ?? '';
                         $nombre_usuario = $nuevaSolicitud->usuarioCreador->name;
 
                         foreach ($receptores as $receptor) {
