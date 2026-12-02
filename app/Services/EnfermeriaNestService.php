@@ -231,4 +231,61 @@ class EnfermeriaNestService
 
         return null;
     }
+
+    /**
+     * Consulta por lote en NestJS (esquema afiliacion) si cada id_persona es Rentista Titular (A) o Beneficiario (B).
+     */
+    public function obtenerEstadoRentistas(array $idsPersonas): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $idsPersonas), fn ($id) => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        try {
+            $token = $this->getToken();
+            $http = Http::withoutVerifying()
+                ->acceptJson()
+                ->timeout(8);
+
+            if ($token !== '') {
+                $http = $http->withToken($token);
+            }
+
+            $response = $http->post("{$this->baseUrl}/pacientes/verificar-rentistas", [
+                'idsPersonas' => $ids,
+            ]);
+
+            if ($response->status() === 401) {
+                session()->forget('nest_access_token');
+                return [];
+            }
+
+            if (!$response->successful()) {
+                Log::warning("EnfermeriaNestService: HTTP {$response->status()} en verificar-rentistas");
+                return [];
+            }
+
+            $body = $response->json();
+            $items = (isset($body['data']) && is_array($body['data']))
+                ? $body['data']
+                : (is_array($body) ? $body : []);
+
+            $mapa = [];
+            foreach ($items as $item) {
+                if (is_array($item) && !empty($item['idPersona'])) {
+                    $mapa[(int) $item['idPersona']] = [
+                        'esRentistaA'  => (bool) ($item['esRentistaA'] ?? false),
+                        'esRentistaB'  => (bool) ($item['esRentistaB'] ?? false),
+                        'tipoRentista' => $item['tipoRentista'] ?? null,
+                    ];
+                }
+            }
+
+            return $mapa;
+        } catch (\Throwable $e) {
+            Log::warning('EnfermeriaNestService: error consultando rentistas en NestJS: ' . $e->getMessage());
+            return [];
+        }
+    }
 }

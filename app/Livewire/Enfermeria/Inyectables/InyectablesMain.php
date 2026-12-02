@@ -103,7 +103,20 @@ class InyectablesMain extends Component
                 'sexo'              => mb_strtoupper(trim((string) ($p['sexo'] ?? ''))),
                 'tipo_asegurado'    => mb_strtoupper(trim((string) ($p['tipoAsegurado'] ?? ''))),
                 'id_tipo_asegurado' => $p['idTipoAsegurado'] ?? null,
+                'esRentistaA'       => false,
+                'esRentistaB'       => false,
             ];
+        }
+
+        // 2B. Verificar en un solo lote (esquema afiliacion en NestJS) qué pacientes son RENTISTA A (Titular) o B (Beneficiario)
+        $idsPersonasUnicos = $registros->pluck('id_persona')->unique()->filter()->values()->all();
+        $mapaRentistas = $nestService->obtenerEstadoRentistas($idsPersonasUnicos);
+        foreach ($idsPersonasUnicos as $idPersona) {
+            $idInt = (int) $idPersona;
+            if (isset($pacientes[$idInt])) {
+                $pacientes[$idInt]['esRentistaA'] = (bool) ($mapaRentistas[$idInt]['esRentistaA'] ?? false);
+                $pacientes[$idInt]['esRentistaB'] = (bool) ($mapaRentistas[$idInt]['esRentistaB'] ?? false);
+            }
         }
 
         $idsEspecialistas = $registros->map(function ($r) {
@@ -153,6 +166,8 @@ class InyectablesMain extends Component
             // Tipo de asegurado (I=ACTIVOS A, J=ACTIVOS B, K=RENTISTA A, L=RENTISTA B, AE=SSUE, AF=INTERIOR)
             $tipo = $pac['tipo_asegurado'];
             $idTipo = (int) ($pac['id_tipo_asegurado'] ?? 0);
+            $esRentistaA = !empty($pac['esRentistaA']);
+            $esRentistaB = !$esRentistaA && !empty($pac['esRentistaB']);
 
             $activoA   = '';
             $activoB   = '';
@@ -165,6 +180,10 @@ class InyectablesMain extends Component
                 $ssue = 'X';
             } elseif (in_array($idTipo, [9, 10], true) || str_contains($tipo, 'INTERIOR')) {
                 $interior = 'X';
+            } elseif ($esRentistaA) {
+                $rentistaA = 'X';
+            } elseif ($esRentistaB) {
+                $rentistaB = 'X';
             } elseif (str_contains($tipo, 'RENTISTA')) {
                 if (str_contains($tipo, 'BENEFICIARIO')) {
                     $rentistaB = 'X';
