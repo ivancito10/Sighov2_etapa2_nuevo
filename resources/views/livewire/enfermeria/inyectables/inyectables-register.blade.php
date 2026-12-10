@@ -6,7 +6,7 @@
                 <i class="fas fa-syringe mr-2"></i> ENFERMERÍA - {{ $modoEdicion ? 'EDITAR INYECCIÓN' : 'REGISTRAR INYECCIÓN' }}
             </h7>
         </div>
-        <x-atras-button wire:click="cancelar" style="margin-left: auto; padding-right:10px;">ATRÁS</x-atras-button>
+        <x-atras-button wire:click="volver" style="margin-left: auto; padding-right:10px;">ATRÁS</x-atras-button>
     </div>
     <br>
 
@@ -430,7 +430,7 @@
     @include('livewire.enfermeria.inyectables.modalEspecialistasLista')
     @include('livewire.enfermeria.inyectables.modalMedicamentosLista')
 
-    <div wire:loading wire:target="setTipoReceta,buscarRecetaSistema,agregarInyeccionSistema,agregarInyeccionManual,quitarInyeccion,guardarAtencion,abrirModalPacientes,abrirModalEspecialistas,abrirModalMedicamentos,cancelar,pacienteSeleccionado,especialistaSeleccionado,medicamentoInyectableSeleccionado">
+    <div wire:loading wire:target="setTipoReceta,buscarRecetaSistema,agregarInyeccionSistema,agregarInyeccionManual,quitarInyeccion,guardarAtencion,abrirModalPacientes,abrirModalEspecialistas,abrirModalMedicamentos,volver,cancelar,pacienteSeleccionado,especialistaSeleccionado,medicamentoInyectableSeleccionado">
         <x-cargando-dos />
     </div>
 

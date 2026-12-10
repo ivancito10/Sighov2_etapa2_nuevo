@@ -37,10 +37,14 @@ class InyectablesMain extends Component
     public function exportarExcel()
     {
         $this->validate([
-            'reporteFechaInicio' => 'nullable|date',
-            'reporteFechaFin'    => 'nullable|date|after_or_equal:reporteFechaInicio',
+            'reporteFechaInicio' => 'required|date',
+            'reporteFechaFin'    => 'required|date|after_or_equal:reporteFechaInicio',
             'reporteEstado'      => 'required|in:TODOS,ACTIVOS,ANULADOS',
         ], [
+            'reporteFechaInicio.required'    => 'Debe seleccionar la fecha desde.',
+            'reporteFechaInicio.date'        => 'Ingrese una fecha desde válida.',
+            'reporteFechaFin.required'       => 'Debe seleccionar la fecha hasta.',
+            'reporteFechaFin.date'           => 'Ingrese una fecha hasta válida.',
             'reporteFechaFin.after_or_equal' => 'La fecha hasta debe ser mayor o igual a la fecha desde.',
         ]);
 
@@ -386,6 +390,13 @@ class InyectablesMain extends Component
                 'retiro_puntos'        => (bool) $registro->procedimiento->retiro_puntos,
                 'prueba_sensibilidad'  => (bool) $registro->procedimiento->prueba_sensibilidad,
                 'sangria'              => (bool) $registro->procedimiento->sangria,
+                'signos_vitales'       => (bool) $registro->procedimiento->signos_vitales,
+                'tx_vo'                => (bool) $registro->procedimiento->tx_vo,
+                'orientacion_salud'    => (bool) $registro->procedimiento->orientacion_salud,
+                'vendajes'             => (bool) $registro->procedimiento->vendajes,
+                'nebulizacion'         => (bool) $registro->procedimiento->nebulizacion,
+                'otros'                => !empty($registro->procedimiento->otros),
+                'otros_detalle'        => $registro->procedimiento->otros ?: null,
                 'observaciones'        => $registro->procedimiento->observaciones ?: 'Ninguna',
             ] : null,
             'user_crea'      => $registro->usuarioCreador?->name ?: 'SIN DATO',
