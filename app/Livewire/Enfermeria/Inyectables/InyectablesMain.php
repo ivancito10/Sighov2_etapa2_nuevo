@@ -37,10 +37,14 @@ class InyectablesMain extends Component
     public function exportarExcel()
     {
         $this->validate([
-            'reporteFechaInicio' => 'nullable|date',
-            'reporteFechaFin'    => 'nullable|date|after_or_equal:reporteFechaInicio',
+            'reporteFechaInicio' => 'required|date',
+            'reporteFechaFin'    => 'required|date|after_or_equal:reporteFechaInicio',
             'reporteEstado'      => 'required|in:TODOS,ACTIVOS,ANULADOS',
         ], [
+            'reporteFechaInicio.required'    => 'Debe seleccionar la fecha desde.',
+            'reporteFechaInicio.date'        => 'Ingrese una fecha desde válida.',
+            'reporteFechaFin.required'       => 'Debe seleccionar la fecha hasta.',
+            'reporteFechaFin.date'           => 'Ingrese una fecha hasta válida.',
             'reporteFechaFin.after_or_equal' => 'La fecha hasta debe ser mayor o igual a la fecha desde.',
         ]);
 
@@ -103,7 +107,20 @@ class InyectablesMain extends Component
                 'sexo'              => mb_strtoupper(trim((string) ($p['sexo'] ?? ''))),
                 'tipo_asegurado'    => mb_strtoupper(trim((string) ($p['tipoAsegurado'] ?? ''))),
                 'id_tipo_asegurado' => $p['idTipoAsegurado'] ?? null,
+                'esRentistaA'       => false,
+                'esRentistaB'       => false,
             ];
+        }
+
+        // 2B. Verificar en un solo lote (esquema afiliacion en NestJS) qué pacientes son RENTISTA A (Titular) o B (Beneficiario)
+        $idsPersonasUnicos = $registros->pluck('id_persona')->unique()->filter()->values()->all();
+        $mapaRentistas = $nestService->obtenerEstadoRentistas($idsPersonasUnicos);
+        foreach ($idsPersonasUnicos as $idPersona) {
+            $idInt = (int) $idPersona;
+            if (isset($pacientes[$idInt])) {
+                $pacientes[$idInt]['esRentistaA'] = (bool) ($mapaRentistas[$idInt]['esRentistaA'] ?? false);
+                $pacientes[$idInt]['esRentistaB'] = (bool) ($mapaRentistas[$idInt]['esRentistaB'] ?? false);
+            }
         }
 
         $idsEspecialistas = $registros->map(function ($r) {
@@ -153,6 +170,8 @@ class InyectablesMain extends Component
             // Tipo de asegurado (I=ACTIVOS A, J=ACTIVOS B, K=RENTISTA A, L=RENTISTA B, AE=SSUE, AF=INTERIOR)
             $tipo = $pac['tipo_asegurado'];
             $idTipo = (int) ($pac['id_tipo_asegurado'] ?? 0);
+            $esRentistaA = !empty($pac['esRentistaA']);
+            $esRentistaB = !$esRentistaA && !empty($pac['esRentistaB']);
 
             $activoA   = '';
             $activoB   = '';
@@ -165,6 +184,10 @@ class InyectablesMain extends Component
                 $ssue = 'X';
             } elseif (in_array($idTipo, [9, 10], true) || str_contains($tipo, 'INTERIOR')) {
                 $interior = 'X';
+            } elseif ($esRentistaA) {
+                $rentistaA = 'X';
+            } elseif ($esRentistaB) {
+                $rentistaB = 'X';
             } elseif (str_contains($tipo, 'RENTISTA')) {
                 if (str_contains($tipo, 'BENEFICIARIO')) {
                     $rentistaB = 'X';
@@ -367,6 +390,13 @@ class InyectablesMain extends Component
                 'retiro_puntos'        => (bool) $registro->procedimiento->retiro_puntos,
                 'prueba_sensibilidad'  => (bool) $registro->procedimiento->prueba_sensibilidad,
                 'sangria'              => (bool) $registro->procedimiento->sangria,
+                'signos_vitales'       => (bool) $registro->procedimiento->signos_vitales,
+                'tx_vo'                => (bool) $registro->procedimiento->tx_vo,
+                'orientacion_salud'    => (bool) $registro->procedimiento->orientacion_salud,
+                'vendajes'             => (bool) $registro->procedimiento->vendajes,
+                'nebulizacion'         => (bool) $registro->procedimiento->nebulizacion,
+                'otros'                => !empty($registro->procedimiento->otros),
+                'otros_detalle'        => $registro->procedimiento->otros ?: null,
                 'observaciones'        => $registro->procedimiento->observaciones ?: 'Ninguna',
             ] : null,
             'user_crea'      => $registro->usuarioCreador?->name ?: 'SIN DATO',

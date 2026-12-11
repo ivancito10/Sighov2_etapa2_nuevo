@@ -535,6 +535,13 @@ class InyectablesRegister extends Component
                 return;
             }
 
+            // === IMPEDIR REGISTRAR RECETAS ANULADAS (consulta_externa.estado_validacion id = 3) ===
+            if ((int) ($receta->id_estado_validacion ?? 0) === 3) {
+                $this->dispatch('alertaError', mensaje: "La receta N° {$termino} se encuentra ANULADA y no puede ser registrada.");
+                $this->nroRecetaBusqueda = '';
+                return;
+            }
+
             // === IMPEDIR REGISTRAR UNA RECETA DEL SISTEMA YA REGISTRADA ===
             $yaRegistrada = RegistroInyeccion::where('id_receta', $receta->id)
                 ->where('estado', true)
@@ -981,8 +988,17 @@ class InyectablesRegister extends Component
                                 ]));
                             }
                         } else {
-                            // Validar nuevamente dentro de la transacción para evitar duplicados por doble clic o pestañas abiertas
+                            // Validar nuevamente dentro de la transacción para evitar recetas anuladas o duplicadas
                             if ($idRecetaGrupo) {
+                                $recetaAnulada = Receta::where('id', $idRecetaGrupo)
+                                    ->where('id_estado_validacion', 3)
+                                    ->exists();
+
+                                if ($recetaAnulada) {
+                                    $nroAnu = $primera['nro_receta'] ?? $idRecetaGrupo;
+                                    throw new \RuntimeException("La receta N° {$nroAnu} se encuentra ANULADA y no puede ser registrada.");
+                                }
+
                                 $duplicada = RegistroInyeccion::where('id_receta', $idRecetaGrupo)
                                     ->where('estado', true)
                                     ->when($this->modoEdicion && $this->idRegistroEditar, function ($q) {
@@ -1312,6 +1328,11 @@ class InyectablesRegister extends Component
         if ($this->otros && !empty($this->obs_otros)) $obs[] = "Otros: {$this->obs_otros}";
 
         return implode(' | ', $obs);
+    }
+
+    public function volver()
+    {
+        return redirect()->route('enfermeria.inyectables.index');
     }
 
     public function cancelar()
