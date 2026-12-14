@@ -1,6 +1,6 @@
 <?php $__env->startSection('contenido'); ?>
 
-<?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('menu.enfermeria')): ?>
+<?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('menu.registrar_inyeccion')): ?>
     <?php
 $__split = function ($name, $params = []) {
     return [$name, $params];

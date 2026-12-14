@@ -7,6 +7,7 @@
         
         <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('menu.enfermeria')): ?>
             <div class="d-flex">
+                  <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('reporte_excel.inyectables.enfermeria')): ?>
                 <?php if (isset($component)) { $__componentOriginal9c23d2621cd1bc4c240085ffb164f70b = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginal9c23d2621cd1bc4c240085ffb164f70b = $attributes; } ?>
 <?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.reportes-button','data' => ['class' => 'mr-2','wire:click' => 'abrirModalReporte','title' => 'REPORTE EXCEL']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? (array) $attributes->getIterator() : [])); ?>
@@ -28,6 +29,8 @@
 <?php $component = $__componentOriginal9c23d2621cd1bc4c240085ffb164f70b; ?>
 <?php unset($__componentOriginal9c23d2621cd1bc4c240085ffb164f70b); ?>
 <?php endif; ?>
+                <?php endif; ?>
+                <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('registrar.inyectables.enfermeria')): ?>
                 <?php if (isset($component)) { $__componentOriginal8be5f430792e886e5793ea4976d1d50c = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginal8be5f430792e886e5793ea4976d1d50c = $attributes; } ?>
 <?php $component = App\View\Components\AgregarButton::resolve([] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? (array) $attributes->getIterator() : [])); ?>
@@ -49,11 +52,13 @@
 <?php $component = $__componentOriginal8be5f430792e886e5793ea4976d1d50c; ?>
 <?php unset($__componentOriginal8be5f430792e886e5793ea4976d1d50c); ?>
 <?php endif; ?>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>
 
     
+     <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('tabla.inyectables.enfermeria')): ?>
     <div class="w-100">
         <?php
 $__split = function ($name, $params = []) {
@@ -72,7 +77,7 @@ unset($__split);
 if (isset($__slots)) unset($__slots);
 ?>
     </div>
-
+    <?php endif; ?>
     <!-- ========================================== -->
     <!-- VENTANA EMERGENTE (MODAL VER)              -->
     <!-- ========================================== -->

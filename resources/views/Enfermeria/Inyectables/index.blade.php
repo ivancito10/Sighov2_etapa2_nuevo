@@ -2,7 +2,7 @@
 
 @section('contenido')
 
-@can('menu.enfermeria')
+@can('menu.registrar_inyeccion')
     @livewire('enfermeria.inyectables.inyectables-main')
 @else
     <p style="color: red; font-size: 25px;">

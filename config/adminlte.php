@@ -561,21 +561,21 @@ return [
             ],
         ],
         [
-            'text'    => 'Enfermería',
+            'text'    => 'Enfermeria',
             'icon'    => 'nav-icon fas fa-clipboard-list text-orange ui-draggable',
             'submenu' => [
                 [
                     'text' => 'Signos vitales',
                     'icon' => 'nav-icon fas fa-wave-square text-red ml-3',
                     'url'  => 'atencion-medica/enfermeria/signosvitales/index',
-                    'can'  => 'menu.enfermeria',
+                    'can'  => 'menu.signos_vitales',
                 ],
                 [
                     'text'   => 'Registrar Inyección',
                     'icon'   => 'nav-icon fas fa-syringe text-info ml-3',
                     'url'    => 'enfermeria/inyectables/index',
                     'active' => ['enfermeria/inyectables*'],
-                    'can'    => 'menu.enfermeria',
+                    'can'    => 'menu.registrar_inyeccion',
                 ],
             ],
         ],
