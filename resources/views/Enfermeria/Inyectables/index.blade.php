@@ -5,9 +5,7 @@
 @can('menu.registrar_inyeccion')
     @livewire('enfermeria.inyectables.inyectables-main')
 @else
-    <p style="color: red; font-size: 25px;">
-        <em><b>No tienes permisos para acceder a esta sección.</b></em>
-    </p>
+     <acceso-denegado></acceso-denegado>
 @endcan
 
 <script>

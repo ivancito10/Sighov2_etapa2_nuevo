@@ -1,0 +1,3 @@
+<button title="ANULAR" class="btn btn-red" wire:click="$dispatchTo(&#039;farmacia.almacen-farmacia.solicitudes-unidades.solicitudes-unidades-main&#039;, &#039;anularSolicitud&#039;, JSON.parse(&#039;{\u0022data\u0022:1301}&#039;))"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-x-lg" viewBox="0 0 16 16">
+                    <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
+                    </svg></button><?php /**PATH C:\Users\TIC-HP\Sighov2_etapa2_nuevo\storage\framework\views/e5693e42f7785f99a6d2b3aa0c3f1114.blade.php ENDPATH**/ ?>
