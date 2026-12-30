@@ -20,6 +20,7 @@ class InyectablesMain extends Component
     public ?string $reporteFechaInicio = null;
     public ?string $reporteFechaFin = null;
     public string $reporteEstado = 'TODOS';
+    public string $reporteTipoSeguro = 'TODOS';
 
     public function render()
     {
@@ -32,6 +33,7 @@ class InyectablesMain extends Component
         $this->reporteFechaInicio = null;
         $this->reporteFechaFin    = null;
         $this->reporteEstado      = 'TODOS';
+        $this->reporteTipoSeguro  = 'TODOS';
         $this->dispatch('abrirModalReporteInyecciones');
     }
 
@@ -41,6 +43,7 @@ class InyectablesMain extends Component
             'reporteFechaInicio' => 'required|date',
             'reporteFechaFin'    => 'required|date|after_or_equal:reporteFechaInicio',
             'reporteEstado'      => 'required|in:TODOS,ACTIVOS,ANULADOS',
+            'reporteTipoSeguro'  => 'required|in:TODOS,SSU,SSUE,INTERIOR',
         ], [
             'reporteFechaInicio.required'    => 'Debe seleccionar la fecha desde.',
             'reporteFechaInicio.date'        => 'Ingrese una fecha desde válida.',
@@ -100,14 +103,75 @@ class InyectablesMain extends Component
                 $nombres = $nombreCompleto;
             }
 
+            $tipoAseguradoStr = mb_strtoupper(trim((string) ($p['tipoAsegurado'] ?? '')));
+            $idTipoAseg = (int) ($p['idTipoAsegurado'] ?? 0);
+
+            if ($idTipoAseg === 11 || str_contains($tipoAseguradoStr, 'ESTUDIANTE') || str_contains($tipoAseguradoStr, 'SSUE')) {
+                $categoriaSeguro = 'SSUE';
+            } elseif (
+                in_array($idTipoAseg, [8, 9, 10], true)
+                || str_contains($tipoAseguradoStr, 'INTERIOR')
+                || str_contains($tipoAseguradoStr, 'CONVENIO')
+            ) {
+                $categoriaSeguro = 'INTERIOR';
+            } else {
+                $categoriaSeguro = 'SSU';
+            }
+
+            $esConvenio = ($idTipoAseg === 8 || str_contains($tipoAseguradoStr, 'CONVENIO'));
+            $esInteriorPuro = ($categoriaSeguro === 'INTERIOR' && !$esConvenio);
+
+            $departamentoInterior = $esConvenio ? 'CONVENIO' : mb_strtoupper(trim((string) (
+                $p['departamento']
+                ?? $p['departamentoInterior']
+                ?? $p['regional']
+                ?? $p['ciudad']
+                ?? ''
+            )));
+
+            if ($esInteriorPuro && $departamentoInterior === '') {
+                try {
+                    $authInt = \App\Models\Vigencia\AutorizacionInterior::with('seguroInteriorAutorizacionInterior')
+                        ->where(function ($q) use ($idPersona) {
+                            $q->where('id_persona_interior', (int) $idPersona)
+                              ->orWhere('id_persona_titular', (int) $idPersona);
+                        })
+                        ->orderByDesc('id')
+                        ->first();
+                    $segInt = optional($authInt)->seguroInteriorAutorizacionInterior;
+                    if ($segInt) {
+                        $residencia = $segInt->id_residencia
+                            ? \App\Models\Administracion\Residencia::with(
+                                'zonaResidencia.municipioZona.provinciaMunicipio.departamentoProvincia'
+                            )->find($segInt->id_residencia)
+                            : null;
+                        $depto = optional(
+                            optional(
+                                optional(
+                                    optional($residencia)->zonaResidencia
+                                )->municipioZona
+                            )->provinciaMunicipio
+                        )->departamentoProvincia;
+
+                        $departamentoInterior = mb_strtoupper(trim((string) (
+                            optional($depto)->nombre ?: ($segInt->nombre_seguro ?? '')
+                        )));
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Reporte inyecciones: departamento interior paciente {$idPersona} " . $e->getMessage());
+                }
+            }
+
             $pacientes[$idPersona] = [
                 'p_apellido'        => mb_strtoupper($paterno),
                 's_apellido'        => mb_strtoupper($materno),
                 'nombres'           => mb_strtoupper($nombres),
                 'matricula'         => !empty($p['matricula']) ? mb_strtoupper(trim((string) $p['matricula'])) : 'S/M',
                 'sexo'              => mb_strtoupper(trim((string) ($p['sexo'] ?? ''))),
-                'tipo_asegurado'    => mb_strtoupper(trim((string) ($p['tipoAsegurado'] ?? ''))),
+                'tipo_asegurado'    => $tipoAseguradoStr,
                 'id_tipo_asegurado' => $p['idTipoAsegurado'] ?? null,
+                'categoria_seguro'  => $categoriaSeguro,
+                'departamento'      => $departamentoInterior !== '' ? $departamentoInterior : 'INTERIOR',
                 'esRentistaA'       => false,
                 'esRentistaB'       => false,
             ];
@@ -152,8 +216,22 @@ class InyectablesMain extends Component
             $especialistas[$idEsp] = mb_strtoupper($nomEsp);
         }
 
-        // 3. Armar las 32 columnas (A..AF) idénticas a VACUNAS_EXCEL.xlsx
-        $filas = $registros->values()->map(function ($r, $i) use ($pacientes, $especialistas) {
+        // 2C. Filtrar por tipo de seguro si se seleccionó SSU, SSE o INTERIOR
+        $tipoSeguroFiltro = $this->reporteTipoSeguro;
+        if ($tipoSeguroFiltro !== 'TODOS') {
+            $registros = $registros->filter(function ($r) use ($pacientes, $tipoSeguroFiltro) {
+                $cat = $pacientes[$r->id_persona]['categoria_seguro'] ?? 'SSU';
+                return $cat === $tipoSeguroFiltro;
+            })->values();
+
+            if ($registros->isEmpty()) {
+                $this->dispatch('alertaError', mensaje: 'No existen registros de inyecciones para el tipo de seguro seleccionado.');
+                return null;
+            }
+        }
+
+        // 3. Armar las columnas dinámicas según filtro de seguro
+        $filas = $registros->values()->map(function ($r, $i) use ($pacientes, $especialistas, $tipoSeguroFiltro) {
             $pac = $pacientes[$r->id_persona] ?? [
                 'p_apellido'        => '',
                 's_apellido'        => '',
@@ -162,6 +240,8 @@ class InyectablesMain extends Component
                 'sexo'              => '',
                 'tipo_asegurado'    => '',
                 'id_tipo_asegurado' => null,
+                'categoria_seguro'  => 'SSU',
+                'departamento'      => 'INTERIOR',
             ];
 
             // Sexo (G=M, H=F)
@@ -180,11 +260,14 @@ class InyectablesMain extends Component
             $rentistaB = '';
             $ssue      = '';
             $interior  = '';
+            $convenio  = '';
 
             if ($idTipo === 11 || str_contains($tipo, 'ESTUDIANTE') || str_contains($tipo, 'SSUE')) {
                 $ssue = 'X';
             } elseif (in_array($idTipo, [9, 10], true) || str_contains($tipo, 'INTERIOR')) {
                 $interior = 'X';
+            } elseif ($idTipo === 8 || str_contains($tipo, 'CONVENIO')) {
+                $convenio = 'X';
             } elseif ($esRentistaA) {
                 $rentistaA = 'X';
             } elseif ($esRentistaB) {
@@ -250,7 +333,7 @@ class InyectablesMain extends Component
                 ?: $r->id_especialista;
             $medicoNombre = $idEspReg ? ($especialistas[$idEspReg] ?? "ESPECIALISTA #{$idEspReg}") : '';
 
-            return [
+            $filaBase = [
                 $i + 1,                                                // A: N
                 optional($r->created_at)->format('H:i') ?? '',         // B: HORA
                 $pac['p_apellido'],                                    // C: APELLIDO PATERNO
@@ -281,9 +364,17 @@ class InyectablesMain extends Component
                 $otros,                                                // AB: OTROS
                 implode(' + ', $medicamentos),                         // AC: TRATAMIENTO
                 $medicoNombre,                                         // AD: MEDICO
-                $ssue,                                                 // AE: SSUE
-                $interior,                                             // AF: INTERIOR
             ];
+
+            if ($tipoSeguroFiltro === 'TODOS') {
+                $filaBase[] = $ssue;                                   // AE: SSUE
+                $filaBase[] = $interior;                               // AF: INTERIOR
+                $filaBase[] = $convenio;                               // AG: CONVENIO
+            } elseif ($tipoSeguroFiltro === 'INTERIOR') {
+                $filaBase[] = $pac['departamento'] ?? 'INTERIOR';      // AE: DEPARTAMENTO / INTERIOR
+            }
+
+            return $filaBase;
         });
 
         $desde = $this->reporteFechaInicio ? \Carbon\Carbon::parse($this->reporteFechaInicio)->format('d/m/Y') : null;
@@ -303,7 +394,7 @@ class InyectablesMain extends Component
         $this->dispatch('cerrarModalReporteInyecciones');
 
         return Excel::download(
-            new InyeccionesExport($filas, $fechaTexto, $encargada),
+            new InyeccionesExport($filas, $fechaTexto, $encargada, $tipoSeguroFiltro),
             'reporte_actividades_enfermeria_' . now()->format('Ymd_His') . '.xlsx'
         );
     }

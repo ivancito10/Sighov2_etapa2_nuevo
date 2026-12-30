@@ -13,13 +13,14 @@ use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 class InyeccionesExport implements FromCollection, WithEvents
 {
-    protected $filas, $fechaTexto, $encargada;
+    protected $filas, $fechaTexto, $encargada, $tipoSeguro;
 
-    public function __construct($filas, string $fechaTexto, string $encargada)
+    public function __construct($filas, string $fechaTexto, string $encargada, string $tipoSeguro = 'TODOS')
     {
         $this->filas      = $filas;
         $this->fechaTexto = $fechaTexto;
         $this->encargada  = $encargada;
+        $this->tipoSeguro = $tipoSeguro;
     }
 
     public function collection()
@@ -39,7 +40,13 @@ class InyeccionesExport implements FromCollection, WithEvents
                     ->setFitToWidth(1)
                     ->setFitToHeight(0);
 
-                // Desplazar los datos hacia abajo para dejar espacio a las 8 filas de cabecera (A1:AF8)
+                $lastCol = match ($this->tipoSeguro) {
+                    'INTERIOR'    => 'AE',
+                    'SSU', 'SSUE' => 'AD',
+                    default       => 'AG',
+                };
+
+                // Desplazar los datos hacia abajo para dejar espacio a las 8 filas de cabecera
                 $sheet->insertNewRowBefore(1, 8);
 
                 // =========================================================
@@ -48,16 +55,23 @@ class InyeccionesExport implements FromCollection, WithEvents
                 $sheet->mergeCells('A1:B3');
                 $sheet->mergeCells('C1:D2');
                 $sheet->mergeCells('C3:D3');
-                $sheet->mergeCells('E1:AF3');
+                $sheet->mergeCells("E1:{$lastCol}3");
+
+                $tituloReporte = match ($this->tipoSeguro) {
+                    'SSU'      => "ACTIVIDADES DEL SERVICIO DE ENFERMERIA\nCONSULTA EXTERNA - TITULARES Y BENEFICIARIOS",
+                    'SSUE'     => "ACTIVIDADES DEL SERVICIO DE ENFERMERIA\nCONSULTA EXTERNA - SEGURO ESTUDIANTIL (SSUE)",
+                    'INTERIOR' => "ACTIVIDADES DEL SERVICIO DE ENFERMERIA\nCONSULTA EXTERNA - INTERIORES - CONVENIOS",
+                    default    => "ACTIVIDADES DEL SERVICIO DE ENFERMERIA\nCONSULTA EXTERNA",
+                };
 
                 $sheet->setCellValue('C1', 'SEGURO SOCIAL UNIVERSITARIO LA PAZ');
                 $sheet->setCellValue('C3', 'LA PAZ - BOLIVIA');
-                $sheet->setCellValue('E1', "ACTIVIDADES DEL SERVICIO DE ENFERMERIA\nCONSULTA EXTERNA");
+                $sheet->setCellValue('E1', $tituloReporte);
 
                 $sheet->getStyle('C1:D2')->getFont()->setBold(true)->setSize(10);
                 $sheet->getStyle('C3')->getFont()->setBold(true)->setSize(9);
                 $sheet->getStyle('E1')->getFont()->setBold(true)->setSize(12);
-                $sheet->getStyle('C1:AF3')->getAlignment()
+                $sheet->getStyle("C1:{$lastCol}3")->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                     ->setVertical(Alignment::VERTICAL_CENTER)
                     ->setWrapText(true);
@@ -78,13 +92,13 @@ class InyeccionesExport implements FromCollection, WithEvents
                 $sheet->mergeCells('A4:B4');
                 $sheet->mergeCells('C4:D4');
                 $sheet->mergeCells('E4:F4');
-                $sheet->mergeCells('G4:AF4');
+                $sheet->mergeCells("G4:{$lastCol}4");
 
                 $sheet->setCellValue('A4', 'FECHA:');
                 $sheet->setCellValue('C4', $this->fechaTexto);
                 $sheet->setCellValue('E4', 'ENCARGADA (O):');
                 $sheet->setCellValue('G4', mb_strtoupper($this->encargada));
-                $sheet->getStyle('A4:AF4')->getFont()->setBold(true)->setSize(9);
+                $sheet->getStyle("A4:{$lastCol}4")->getFont()->setBold(true)->setSize(9);
                 $sheet->getStyle('A4:F4')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
                 $sheet->getStyle('G4')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
@@ -133,16 +147,21 @@ class InyeccionesExport implements FromCollection, WithEvents
 
                 $sheet->mergeCells('AC5:AC8')->setCellValue('AC5', 'TRATAMIENTO');
                 $sheet->mergeCells('AD5:AD8')->setCellValue('AD5', 'MEDICO');
-                $sheet->mergeCells('AE5:AE8')->setCellValue('AE5', 'SSUE');
-                $sheet->mergeCells('AF5:AF8')->setCellValue('AF5', 'INTERIOR');
+                if ($this->tipoSeguro === 'TODOS') {
+                    $sheet->mergeCells('AE5:AE8')->setCellValue('AE5', 'SSUE');
+                    $sheet->mergeCells('AF5:AF8')->setCellValue('AF5', 'INTERIOR');
+                    $sheet->mergeCells('AG5:AG8')->setCellValue('AG5', 'CONVENIO');
+                } elseif ($this->tipoSeguro === 'INTERIOR') {
+                    $sheet->mergeCells('AE5:AE8')->setCellValue('AE5', 'INTERIOR / CONVENIO');
+                }
 
                 // Estilos cabecera tabla
-                $sheet->getStyle('A5:AF8')->getFont()->setBold(true)->setSize(8);
-                $sheet->getStyle('A5:AF8')->getAlignment()
+                $sheet->getStyle("A5:{$lastCol}8")->getFont()->setBold(true)->setSize(8);
+                $sheet->getStyle("A5:{$lastCol}8")->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                     ->setVertical(Alignment::VERTICAL_CENTER)
                     ->setWrapText(true);
-                $sheet->getStyle('A5:AF8')->getFill()
+                $sheet->getStyle("A5:{$lastCol}8")->getFill()
                     ->setFillType(Fill::FILL_SOLID)
                     ->getStartColor()->setRGB('E8F1F8');
 
@@ -174,24 +193,35 @@ class InyeccionesExport implements FromCollection, WithEvents
                     'M' => 4,   'N' => 3.5, 'O' => 3.5, 'P' => 4,   'Q' => 3.5, 'R' => 3.5,
                     'S' => 3.5, 'T' => 3.5, 'U' => 3.5, 'V' => 3.5, 'W' => 3.5, 'X' => 3.5,
                     'Y' => 3.5, 'Z' => 3.5, 'AA' => 3.5, 'AB' => 3.5,
-                    'AC' => 34, 'AD' => 24, 'AE' => 6, 'AF' => 8,
+                    'AC' => 34, 'AD' => 24,
                 ];
+                if ($this->tipoSeguro === 'TODOS') {
+                    $anchos['AE'] = 6;
+                    $anchos['AF'] = 8;
+                    $anchos['AG'] = 9;
+                } elseif ($this->tipoSeguro === 'INTERIOR') {
+                    $anchos['AE'] = 18;
+                }
                 foreach ($anchos as $col => $ancho) {
                     $sheet->getColumnDimension($col)->setWidth($ancho);
                 }
 
                 $ultFila = count($this->filas) + 8;
-                $sheet->getStyle("A1:AF{$ultFila}")->getBorders()->getAllBorders()
+                $sheet->getStyle("A1:{$lastCol}{$ultFila}")->getBorders()->getAllBorders()
                     ->setBorderStyle(Border::BORDER_THIN);
 
                 if ($ultFila >= 9) {
-                    $sheet->getStyle("A9:AF{$ultFila}")->getFont()->setSize(8);
-                    $sheet->getStyle("A9:AF{$ultFila}")->getAlignment()
+                    $sheet->getStyle("A9:{$lastCol}{$ultFila}")->getFont()->setSize(8);
+                    $sheet->getStyle("A9:{$lastCol}{$ultFila}")->getAlignment()
                         ->setVertical(Alignment::VERTICAL_CENTER)
                         ->setWrapText(true);
                     $sheet->getStyle("A9:B{$ultFila}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("F9:AB{$ultFila}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("AE9:AF{$ultFila}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    if ($this->tipoSeguro === 'TODOS') {
+                        $sheet->getStyle("AE9:AG{$ultFila}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    } elseif ($this->tipoSeguro === 'INTERIOR') {
+                        $sheet->getStyle("AE9:AE{$ultFila}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    }
                 }
             },
         ];

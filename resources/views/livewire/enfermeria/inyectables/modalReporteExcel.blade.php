@@ -27,12 +27,22 @@
                 @error('reporteFechaFin') <div class="text-danger small mt-1"><b>{{ $message }}</b></div> @enderror
             </div>
 
-            <div class="col-12 mt-2">
+            <div class="col-lg-6 col-md-6 col-sm-12 col-12 mt-2">
                 <label for="reporteEstado">ESTADO:</label>
                 <select id="reporteEstado" class="form-control input-comun" wire:model="reporteEstado">
                     <option value="TODOS">TODOS</option>
                     <option value="ACTIVOS">SOLO ACTIVOS</option>
                     <option value="ANULADOS">SOLO ANULADOS</option>
+                </select>
+            </div>
+
+            <div class="col-lg-6 col-md-6 col-sm-12 col-12 mt-2">
+                <label for="reporteTipoSeguro">TIPO DE SEGURO:</label>
+                <select id="reporteTipoSeguro" class="form-control input-comun" wire:model="reporteTipoSeguro">
+                    <option value="TODOS">TODOS</option>
+                    <option value="SSU">TITULARES Y BENEFICIARIOS</option>
+                    <option value="SSUE">SEGURO ESTUDIANTIL (SSUE)</option>
+                    <option value="INTERIOR">INTERIORES - CONVENIOS</option>
                 </select>
             </div>
 
